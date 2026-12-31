@@ -219,3 +219,7 @@ nais skill list --scope mine --json    # 결과를 JSON으로 출력
 ```sh
 go test ./...
 ```
+
+## 라이선스
+
+[MIT](LICENSE)
