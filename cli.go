@@ -163,7 +163,7 @@ func distance(a, b string) int {
 	return row[len(b)]
 }
 
-// synonyms point words agents tend to try at the gh-style verb.
+// synonyms point words agents tend to try at the verb nais uses.
 var synonyms = map[string][]string{
 	"get": {"view"}, "show": {"view"}, "read": {"view"}, "info": {"view"}, "ls": {"list"},
 	"new": {"create"}, "add": {"create", "install"}, "start": {"create", "run"}, "stop": {"cancel"},

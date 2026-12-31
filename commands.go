@@ -118,7 +118,7 @@ func helpItem(name, label string) string {
 	return leafStyle.Render(pad(name+":", 14)) + localized(label)
 }
 
-// helpText renders gh-style help for the root, a noun, or a verb.
+// helpText renders help for the root, a noun, or a verb.
 func helpText(sections []section, n *noun, v *verb) string {
 	usage, flags := tr("사용법", "USAGE"), tr("옵션", "FLAGS")
 	helpFlag := pad("--help", 12) + tr("명령 도움말 보기", "Show help for command") + "\n  " +

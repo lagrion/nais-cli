@@ -84,7 +84,7 @@ sudo install -m 755 nais /usr/local/bin/nais
 
 ## 명령 구조
 
-[GitHub CLI](https://cli.github.com)처럼 `nais <대상> <동작>` 형식입니다.
+모든 명령은 `nais <대상> <동작>` 형식입니다.
 
 ```
 nais
