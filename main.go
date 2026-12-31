@@ -40,7 +40,8 @@ func start(g globals, bare bool) error {
 			}
 		}
 	}
-	return runCLI(sections, g, tty, os.Stdout, func() string {
+	out := &checkedWriter{w: os.Stdout}
+	err = runCLI(sections, g, tty, out, func() string {
 		w, _, err := term.GetSize(os.Stdout.Fd())
 		if err != nil {
 			w = 80
@@ -48,4 +49,8 @@ func start(g globals, bare bool) error {
 		s, _, _ := renderGallery(logos, -1, savedLogo(logos), galleryCols(logos, w))
 		return s
 	})
+	if err == nil {
+		err = out.err
+	}
+	return err
 }

@@ -1,7 +1,7 @@
 # [한국어 / English]                          help section
 # noun | 한국어 / English
 #   verb | 한국어 / English | arguments | flags
-#   $ example
+#   $ example, or 한국어 / English when the text differs
 
 [연구 / RESEARCH]
 research | 연구 관리 / Manage research projects
@@ -10,7 +10,7 @@ research | 연구 관리 / Manage research projects
   view | 연구 상세 보기 / View a research project | <id> | --web
   resume | 멈춘 연구 이어하기 / Resume a paused research project | <id>
   delete | 연구 삭제 / Delete a research project | <id> | --yes
-  $ nais research create "촉매의 수소 흡착"
+  $ nais research create "촉매의 수소 흡착" / nais research create "Hydrogen adsorption on catalysts"
   $ nais research view 12 --web
 experiment | 실험 실행 관리 / Manage experiment runs
   run | 실험 실행 / Run an experiment | <file> | --research id
@@ -25,7 +25,7 @@ paper | 논문 찾기와 작성 / Search and write papers
   view | 논문 보기 / View a paper | <id> | --summary, --web
   create | 초안 만들기 / Create a draft | | --research id
   export | 원고 내보내기 / Export a manuscript | <id> | --format docx|pdf|md
-  $ nais paper search "고온 초전도체"
+  $ nais paper search "고온 초전도체" / nais paper search "high-temperature superconductors"
 dataset | 데이터 관리 / Manage datasets
   search | 데이터 찾기 / Search datasets | <query> | --limit int
   list | 데이터 목록 / List datasets | | --scope mine|org|all
@@ -44,7 +44,7 @@ wiki | 내 위키 관리 / Manage your wiki
   view | 문서 보기 / View a page | <page> | --web
   create | 문서 만들기 / Create a page | [<title>]
   edit | 문서 고치기 / Edit a page | <page>
-  $ nais wiki view 실험노트
+  $ nais wiki view 실험노트 / nais wiki view lab-notes
 
 [AI 도구 / AI TOOLS]
 agent | 에이전트 작업 관리 / Manage agent tasks
@@ -53,14 +53,14 @@ agent | 에이전트 작업 관리 / Manage agent tasks
   view | 작업 상세 보기 / View an agent task | <id> | --log, --web
   watch | 끝날 때까지 지켜보기 / Watch a task until it completes | <id>
   cancel | 작업 취소 / Cancel an agent task | <id>
-  $ nais agent create "실험 결과 정리" --type auto
+  $ nais agent create "실험 결과 정리" --type auto / nais agent create "Summarize the results" --type auto
   $ nais agent watch 7
 chat | 대화 관리 / Manage chats
   create | 새 대화 / Start a chat | [<message>] | --model string
   list | 대화 목록 / List chats | | --limit int
   view | 대화 보기 / View a chat | <id> | --web
   delete | 대화 삭제 / Delete a chat | <id> | --yes
-  $ nais chat create "논문 초록 다듬기"
+  $ nais chat create "논문 초록 다듬기" / nais chat create "Polish the abstract"
 skill | 내 스킬과 공유 스킬 관리 / Manage your own and shared agent skills
   search | 공유된 스킬 찾기 / Search for shared skills | <query> | --scope org|common|all
   preview | 설치 전에 내용 확인 / Preview a skill before installing | <owner>/<skill>

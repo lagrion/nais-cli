@@ -11,7 +11,8 @@ import (
 var hangulKeys = map[rune]string{
 	'ㅂ': "q", 'ㅃ': "q", 'ㄷ': "e", 'ㄸ': "e", 'ㅅ': "t", 'ㅆ': "t", 'ㅐ': "o", 'ㅒ': "o",
 	'ㅎ': "g", 'ㅗ': "h", 'ㅓ': "j", 'ㅏ': "k", 'ㅣ': "l",
-	// Vowels the input method merges from two key presses.
+	// Final consonants and vowels the input method merges from two key presses.
+	'ㄳ': "rt", 'ㄵ': "sw", 'ㄶ': "sg", 'ㄺ': "fr", 'ㄻ': "fa", 'ㄼ': "fq", 'ㄽ': "ft", 'ㄾ': "fx", 'ㄿ': "fv", 'ㅀ': "fg", 'ㅄ': "qt",
 	'ㅘ': "hk", 'ㅙ': "ho", 'ㅚ': "hl", 'ㅝ': "nj", 'ㅟ': "nl", 'ㅢ': "ml",
 }
 

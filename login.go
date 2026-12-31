@@ -33,30 +33,57 @@ type loginState struct {
 	step    loginStep
 	choice  int // highlighted method
 	frame   int // animation progress while waiting
-	attempt int // tells ticks of a cancelled attempt apart
+	attempt int // tells messages of a cancelled attempt apart
 	token   textinput.Model
-	warning string
+	warning loginWarning
 	copied  bool // the code is on the clipboard
 }
 
 type loginTick int // the attempt it belongs to
 
-type browserFailed struct{}
+type browserFailed int
 
-type codeCopied struct{}
+type codeCopied int
 
-func copyCode() tea.Msg {
-	if copyText(demoCode) != nil {
-		return nil
+type loginWarning int
+
+const (
+	noWarning loginWarning = iota
+	noBrowser
+	noToken
+)
+
+func (w loginWarning) String() string {
+	switch w {
+	case noBrowser:
+		return openFailed()
+	case noToken:
+		return tr("토큰을 입력해 주십시오.", "Enter a token.")
 	}
-	return codeCopied{}
+	return ""
 }
 
-func openLoginPage() tea.Msg {
-	if openBrowser(loginURL) != nil {
-		return browserFailed{}
+func copyCode(attempt int) tea.Cmd {
+	return func() tea.Msg {
+		if copyText(demoCode) != nil {
+			return nil
+		}
+		return codeCopied(attempt)
 	}
-	return nil
+}
+
+func openLoginPage(attempt int) tea.Cmd {
+	return func() tea.Msg {
+		if openBrowser(loginURL) != nil {
+			return browserFailed(attempt)
+		}
+		return nil
+	}
+}
+
+// inBrowserLogin reports whether attempt is the browser login on screen.
+func (m model) inBrowserLogin(attempt int) bool {
+	return m.screen == login && attempt == m.login.attempt && (m.login.step == showCode || m.login.step == waitApproval)
 }
 
 func newLogin() loginState {
@@ -67,7 +94,7 @@ func newLogin() loginState {
 
 func (m *model) openLogin() {
 	m.screen = login
-	m.login.step, m.login.choice, m.login.warning = chooseMethod, 0, ""
+	m.login.step, m.login.choice, m.login.warning = chooseMethod, 0, noWarning
 }
 
 func (m *model) finishLogin(method string) {
@@ -102,6 +129,7 @@ func (m model) updateLogin(key string) (tea.Model, tea.Cmd) {
 			m.screen = home
 		}
 		l.step = chooseMethod
+		l.attempt++
 		return m, nil
 	}
 	switch l.step {
@@ -111,17 +139,17 @@ func (m model) updateLogin(key string) (tea.Model, tea.Cmd) {
 			l.choice = 1 - l.choice
 		case "enter", "right":
 			if l.choice == 0 {
-				l.step, l.warning, l.copied = showCode, "", false
-				return m, copyCode
+				l.step, l.warning, l.copied = showCode, noWarning, false
+				l.attempt++
+				return m, copyCode(l.attempt)
 			}
-			l.step, l.warning = enterToken, ""
+			l.step, l.warning = enterToken, noWarning
 			return m, l.token.Focus()
 		}
 	case showCode:
 		if key == "enter" {
 			l.step, l.frame = waitApproval, 0
-			l.attempt++
-			return m, tea.Batch(openLoginPage, m.nextFrame())
+			return m, tea.Batch(openLoginPage(l.attempt), m.nextFrame())
 		}
 	}
 	return m, nil
@@ -129,6 +157,9 @@ func (m model) updateLogin(key string) (tea.Model, tea.Cmd) {
 
 func (m model) updateToken(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
+	if m.tooSmall() && msg.String() != "esc" { // the warning is not visible
+		return m, nil
+	}
 	switch msg.String() {
 	case "esc":
 		m.login.token.Reset()
@@ -136,12 +167,12 @@ func (m model) updateToken(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.login.step = chooseMethod
 	case "enter":
 		if strings.TrimSpace(m.login.token.Value()) == "" {
-			m.login.warning = tr("토큰을 입력해 주십시오.", "Enter a token.")
+			m.login.warning = noToken
 			return m, nil
 		}
 		m.finishLogin("token")
 	default:
-		m.login.warning = ""
+		m.login.warning = noWarning
 		m.login.token, cmd = m.login.token.Update(msg)
 	}
 	return m, cmd
@@ -183,7 +214,7 @@ func (m model) loginView() string {
 			body += "  " + mark + style.Render(o[0]) + "\n    " + mutedStyle.Render(o[1]) + "\n\n"
 		}
 		note = tr("비밀번호는 터미널에 입력하지 않습니다.", "You never type your password in the terminal.")
-		hints = keyHints(append([]string{"↑↓", tr("이동", "move"), "Enter", tr("선택", "select")}, back...)...)
+		hints = m.keyHints(append([]string{"↑↓", tr("이동", "move"), "Enter", tr("선택", "select")}, back...)...)
 	case showCode, waitApproval:
 		label := tr("일회용 코드", "One-time code")
 		if l.copied {
@@ -195,12 +226,12 @@ func (m model) loginView() string {
 		if l.step == waitApproval {
 			body += "  " + accentStyle.Render(string([]rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")[l.frame%10])) + " " + brightStyle.Render(waitingText()) + "\n"
 		}
-		body += "  " + accentStyle.Render(l.warning) + "\n"
-		note = tr("데모: 로그인 페이지만 열고, 잠시 뒤 승인된 것으로 처리합니다.", "Demo: this only opens the login page and counts as approved shortly after.")
+		body += "  " + accentStyle.Render(l.warning.String()) + "\n"
+		note = tr("데모: 예시 코드라 실제로 입력할 필요는 없습니다. 페이지만 열고 잠시 뒤 승인된 것으로 처리합니다.", "Demo: this is a sample code, so there is nowhere to enter it. The page opens and the demo counts as approved shortly after.")
 		if l.step == showCode {
-			hints = keyHints(append([]string{"Enter", tr("브라우저 열기", "open browser")}, back...)...)
+			hints = m.keyHints(append([]string{"Enter", tr("브라우저 열기", "open browser")}, back...)...)
 		} else {
-			hints = keyHints(back...)
+			hints = m.keyHints(back...)
 		}
 	case enterToken:
 		title = tr("토큰으로 로그인", "Log in with a token")
@@ -208,9 +239,9 @@ func (m model) loginView() string {
 		f.TextStyle, f.Cursor.TextStyle = brightStyle, mutedStyle
 		body = "  " + mutedStyle.Render(tr("토큰", "Token")) + "\n" +
 			lipgloss.NewStyle().MarginLeft(2).Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color(active.accent)).
-				Padding(0, 1).Width(48).Render(f.View()) + "\n  " + accentStyle.Render(l.warning) + "\n\n"
+				Padding(0, 1).Width(48).Render(f.View()) + "\n  " + accentStyle.Render(l.warning.String()) + "\n\n"
 		note = tr("데모: 입력한 값은 저장하거나 전송하지 않습니다. 실제 토큰은 넣지 마십시오.", "Demo: nothing is stored or sent. Do not enter a real token.")
-		hints = keyHints("Enter", tr("로그인", "log in"), "Esc", tr("뒤로", "back"), "Ctrl+C", tr("종료", "quit"))
+		hints = m.keyHints("Enter", tr("로그인", "log in"), "Esc", tr("뒤로", "back"), "Ctrl+C", tr("종료", "quit"))
 	}
-	return m.header("auth login") + "\n\n  " + brightStyle.Render(title) + "\n\n" + body + "  " + mutedStyle.Render(note) + "\n\n" + hints
+	return m.header("auth login") + "\n\n  " + brightStyle.Render(title) + "\n\n" + body + mutedStyle.Width(max(1, m.width)).Padding(0, 2).Render(note) + "\n\n" + hints
 }

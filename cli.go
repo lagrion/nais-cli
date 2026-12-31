@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 //go:embed AGENTS.md
@@ -39,21 +40,35 @@ type globals struct {
 
 func parseGlobals(args []string) (globals, error) {
 	var g globals
+	// Settle the output format first, so every later error uses it.
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		g.json = g.json || a == "--json"
+	}
+	for _, a := range args {
+		if !utf8.ValidString(a) {
+			return g, &cliError{Code: "invalid_value", Message: tr("인수는 UTF-8이어야 합니다.", "Arguments must be UTF-8."), Help: "nais --help"}
+		}
+	}
 	for i := 0; i < len(args); i++ {
 		name, value, inline := strings.Cut(args[i], "=")
 		if args[i] == "--" { // everything after it is an argument
 			g.rest = append(g.rest, args[i:]...)
 			break
 		}
+		if inline && slices.Contains([]string{"--json", "--help", "-h", "--version"}, name) {
+			return g, &cliError{Code: "invalid_value", Message: fmt.Sprintf(tr("%s에는 값을 넣지 않습니다.", "%s does not take a value."), name), Help: "nais --help"}
+		}
 		switch name {
 		case "--json":
-			g.json = true
 		case "--help", "-h":
 			g.help = true
 		case "--version":
 			g.version = true
 		case "--lang":
-			if !inline && i+1 < len(args) {
+			if !inline && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 				i++
 				value = args[i]
 			}
@@ -99,7 +114,7 @@ func parseVerb(n *noun, v *verb, in []string) (invocation, error) {
 		name, value, inline := strings.Cut(in[i], "=")
 		kind, ok := specs[name]
 		if !ok {
-			return fail("unknown_flag", fmt.Sprintf(tr("알 수 없는 옵션 %s", "unknown flag %s"), name), closest(name, names)...)
+			return fail("unknown_flag", unknownFlag(name), closest(name, names)...)
 		}
 		key := strings.TrimPrefix(name, "--")
 		if kind == "" {
@@ -141,7 +156,13 @@ func parseVerb(n *noun, v *verb, in []string) (invocation, error) {
 		return fail("missing_argument", tr("인수가 필요합니다: ", "missing argument: ")+v.args)
 	}
 	if len(out.args) > limit {
-		return fail("too_many_arguments", fmt.Sprintf(tr("인수가 너무 많습니다: %s", "too many arguments: %s"), strings.Join(out.args[limit:], " ")))
+		if n.name == "auth" { // it may be a password or token
+			return fail("too_many_arguments", tr("이 명령은 인수를 받지 않습니다. 토큰은 표준 입력으로 넘겨 주십시오.", "This command takes no arguments. Pass a token on standard input."))
+		}
+		return fail("too_many_arguments", tooMany(out.args[limit:]))
+	}
+	if slices.ContainsFunc(out.args, func(a string) bool { return strings.TrimSpace(a) == "" }) {
+		return fail("invalid_value", tr("빈 인수는 쓸 수 없습니다.", "An argument cannot be empty."))
 	}
 	if strings.Contains(v.args, "/") {
 		if owner, name, ok := strings.Cut(out.args[0], "/"); !ok || owner == "" || name == "" || strings.Contains(name, "/") {
@@ -152,6 +173,32 @@ func parseVerb(n *noun, v *verb, in []string) (invocation, error) {
 		return fail("invalid_value", tr("--web과 --with-token은 함께 쓸 수 없습니다.", "--web and --with-token cannot be used together."))
 	}
 	return out, nil
+}
+
+// unknownFlag and tooMany quote what was typed, so control characters cannot
+// break up the output.
+func unknownFlag(word string) string {
+	name, _, _ := strings.Cut(word, "=") // the value may be a secret
+	return fmt.Sprintf(tr("알 수 없는 옵션 %q", "unknown flag %q"), name)
+}
+
+func tooMany(args []string) string {
+	return fmt.Sprintf(tr("인수가 너무 많습니다: %q", "too many arguments: %q"), args)
+}
+
+// checkedWriter remembers the first failed write, so a full disk or a closed
+// pipe is not reported as success.
+type checkedWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (c *checkedWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	if c.err == nil {
+		c.err = err
+	}
+	return n, err
 }
 
 // badValue says what a flag of this kind expects when value does not fit.
@@ -242,7 +289,7 @@ func catalog(sections []section, only *noun, onlyVerb *verb) any {
 			if only != nil && n.name != only.name {
 				continue
 			}
-			j := nounJSON{n.name, localized(n.label), nil, n.examples}
+			j := nounJSON{n.name, localized(n.label), nil, examplesFor(&n, onlyVerb)}
 			for _, v := range n.verbs {
 				if onlyVerb == nil || v.name == onlyVerb.name {
 					j.Commands = append(j.Commands, verbJSON{"nais " + n.name + " " + v.name, localized(v.label), v.args, append([]string{}, v.flags...)})
@@ -251,7 +298,11 @@ func catalog(sections []section, only *noun, onlyVerb *verb) any {
 			nouns = append(nouns, j)
 		}
 	}
-	return map[string]any{"ok": true, "demo": true, "version": version, "global_flags": []string{"--json", "--help", "--version", "--lang ko|en"}, "commands": nouns}
+	out := map[string]any{"ok": true, "demo": true, "version": version, "global_flags": []string{"--json", "--help", "--version", "--lang ko|en"}, "commands": nouns}
+	if only == nil {
+		out["other_commands"] = []string{"nais tree", "nais logos", "nais help", "nais help agents"}
+	}
+	return out
 }
 
 func writeJSON(w io.Writer, v any) error {
@@ -266,6 +317,9 @@ func runCLI(sections []section, g globals, tty bool, w io.Writer, showLogos func
 	if len(words) > 0 && words[0] == "help" {
 		g.help, words = true, words[1:]
 		if len(words) > 0 && words[0] == "agents" {
+			if len(words) > 1 {
+				return &cliError{"too_many_arguments", tooMany(words[1:]), nil, "nais --help"}
+			}
 			if g.json {
 				return writeJSON(w, map[string]any{"ok": true, "demo": true, "topic": "agents", "content": agentsGuide})
 			}
@@ -293,9 +347,9 @@ func runCLI(sections []section, g globals, tty bool, w io.Writer, showLogos func
 	if (words[0] == "tree" || words[0] == "logos") && len(words) > 1 {
 		help := "nais --help"
 		if strings.HasPrefix(words[1], "-") {
-			return &cliError{"unknown_flag", fmt.Sprintf(tr("알 수 없는 옵션 %s", "unknown flag %s"), words[1]), nil, help}
+			return &cliError{"unknown_flag", unknownFlag(words[1]), nil, help}
 		}
-		return &cliError{"too_many_arguments", fmt.Sprintf(tr("인수가 너무 많습니다: %s", "too many arguments: %s"), strings.Join(words[1:], " ")), nil, help}
+		return &cliError{"too_many_arguments", tooMany(words[1:]), nil, help}
 	}
 	switch words[0] {
 	case "tree":
@@ -327,9 +381,12 @@ func runCLI(sections []section, g globals, tty bool, w io.Writer, showLogos func
 			}
 		}
 		if strings.HasPrefix(words[0], "-") {
-			return &cliError{"unknown_flag", fmt.Sprintf(tr("알 수 없는 옵션 %s", "unknown flag %s"), words[0]), nil, "nais --help"}
+			return &cliError{"unknown_flag", unknownFlag(words[0]), nil, "nais --help"}
 		}
 		return unknownCommand(words[0], "nais", names)
+	}
+	if v == nil && len(words) > 1 && strings.HasPrefix(words[1], "-") {
+		return &cliError{"unknown_flag", unknownFlag(words[1]), nil, "nais " + n.name + " --help"}
 	}
 	if v == nil && len(words) > 1 {
 		var names []string

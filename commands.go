@@ -118,6 +118,17 @@ func helpItem(name, label string) string {
 	return leafStyle.Render(pad(name+":", 14)) + localized(label)
 }
 
+// examplesFor returns the examples of a noun, or only those of one verb.
+func examplesFor(n *noun, v *verb) []string {
+	out := []string{}
+	for _, e := range n.examples {
+		if v == nil || strings.HasPrefix(e+" ", "nais "+n.name+" "+v.name+" ") {
+			out = append(out, localized(e))
+		}
+	}
+	return out
+}
+
 // helpText renders help for the root, a noun, or a verb.
 func helpText(sections []section, n *noun, v *verb) string {
 	usage, flags := tr("사용법", "USAGE"), tr("옵션", "FLAGS")
@@ -128,27 +139,18 @@ func helpText(sections []section, n *noun, v *verb) string {
 		line := strings.TrimSpace("nais "+n.name+" "+v.name+" "+v.args) + " [flags]"
 		out := localized(v.label) + "\n" + helpBlock(usage, line)
 		out += helpBlock(flags, append(append([]string{}, v.flags...), helpFlag)...)
-		var ex []string
-		for _, e := range n.examples {
-			if strings.HasPrefix(e+" ", "nais "+n.name+" "+v.name+" ") {
-				ex = append(ex, "$ "+e)
-			}
-		}
-		if len(ex) > 0 {
-			out += helpBlock(tr("예시", "EXAMPLES"), ex...)
+		if ex := examplesFor(n, v); len(ex) > 0 {
+			out += helpBlock(tr("예시", "EXAMPLES"), "$ "+strings.Join(ex, "\n  $ "))
 		}
 		return out
 	case n != nil:
-		var items, ex []string
+		var items []string
 		for _, v := range n.verbs {
 			items = append(items, helpItem(v.name, v.label))
 		}
-		for _, e := range n.examples {
-			ex = append(ex, "$ "+e)
-		}
 		return localized(n.label) + "\n" + helpBlock(usage, "nais "+n.name+" <command> [flags]") +
 			helpBlock(tr("사용할 수 있는 명령", "AVAILABLE COMMANDS"), items...) +
-			helpBlock(flags, helpFlag) + helpBlock(tr("예시", "EXAMPLES"), ex...) +
+			helpBlock(flags, helpFlag) + helpBlock(tr("예시", "EXAMPLES"), "$ "+strings.Join(examplesFor(n, nil), "\n  $ ")) +
 			helpBlock(tr("더 알아보기", "LEARN MORE"), tr("`nais "+n.name+" <command> --help`로 명령별 도움말을 볼 수 있습니다.",
 				"Use `nais "+n.name+" <command> --help` for more information about a command."))
 	}

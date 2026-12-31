@@ -1,7 +1,8 @@
 # 공개하지 않는 참고 자료
 AI플랫폼/
-docs/verbs-full.txt
+/docs/
 
 .DS_Store
 /nais
+/nais.exe
 /archive/

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,6 +84,7 @@ func TestCLIResults(t *testing.T) {
 		"agent list --limit 5": "", "agent list --limit abc": "invalid_value", "agent list --limit 0": "invalid_value",
 		"key create k --expires 2027-01-31": "", "key create k --expires soon": "invalid_value", "agent list --limit=": "invalid_value",
 		"auth login --web --with-token": "invalid_value", "skill preview report": "invalid_value", "skill preview a/b/c": "invalid_value",
+		"skill list --json=false": "invalid_value", "skill --nope": "unknown_flag", "help agents extra": "too_many_arguments",
 		"tree extra": "too_many_arguments", "logos --bogus": "unknown_flag", "tree --help": "",
 		"dataset upload -- -x.csv --json": "", "dataset upload --": "missing_argument",
 	} {
@@ -111,6 +113,24 @@ func TestCLIForAgents(t *testing.T) {
 	if out, _ := cli(t, "dataset", "upload", "--json", "--", "-x.csv", "--lang"); !strings.Contains(out, `"args":["-x.csv","--lang"]`) {
 		t.Errorf("arguments after -- were changed: %s", out)
 	}
+	for _, args := range [][]string{{"--lang", "fr", "--json"}, {"--lang", "--json"}, {"--json", "--lang", "fr"}} {
+		if g, err := parseGlobals(args); err == nil || !g.json {
+			t.Errorf("%v: the error would not be JSON", args)
+		}
+	}
+	for _, args := range [][]string{{"auth", "login", "--with-token", "SECRET"}, {"auth", "login", "--with-token=SECRET"}, {"auth", "login", "--token=SECRET"}} {
+		if _, err := cli(t, args...); err == nil || strings.Contains(err.Error(), "SECRET") {
+			t.Errorf("%v: the token came back: %v", args[:2], err)
+		}
+	}
+	for _, args := range [][]string{{"dataset", "upload", "a", ""}, {"dataset", "upload", "a\xff.csv"}} {
+		if _, err := cli(t, args...); err == nil || err.Code != "invalid_value" {
+			t.Errorf("%q was accepted", args)
+		}
+	}
+	if _, err := cli(t, "agent", "view", "1", "a\nb"); err == nil || strings.Contains(err.Message, "\n") {
+		t.Error("a control character reached the output")
+	}
 	if _, err := cli(t, "agent", "view", " "); err == nil || err.Code != "missing_argument" {
 		t.Error("a blank ID was accepted")
 	}
@@ -121,6 +141,38 @@ func TestCLIForAgents(t *testing.T) {
 	}
 	if _, err := cli(t, "agent", "get", "7"); err == nil || !slices.Contains(err.Suggestions, "view") {
 		t.Error("agent get did not suggest view")
+	}
+}
+
+// TestSkillCommands keeps the commands in skills/ in step with the CLI.
+func TestSkillCommands(t *testing.T) {
+	testModel(t)
+	files, _ := filepath.Glob("skills/*/*.md")
+	more, _ := filepath.Glob("skills/*/references/*.md")
+	command := regexp.MustCompile("(?m)^ *(nais [^\\n|<]*)|`(nais [^`<]*)")
+	word := regexp.MustCompile(`"[^"]*"|\S+`)
+	n := 0
+	for _, f := range append(files, more...) {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range command.FindAllStringSubmatch(string(raw), -1) {
+			var args []string
+			for _, w := range word.FindAllString(m[1]+m[2], -1)[1:] {
+				args = append(args, strings.Trim(w, `"`))
+			}
+			if len(args) == 0 {
+				continue
+			}
+			n++
+			if _, err := cli(t, args...); err != nil {
+				t.Errorf("%s: nais %s: %v", f, strings.Join(args, " "), err)
+			}
+		}
+	}
+	if n < 20 {
+		t.Errorf("only %d commands found in skills/", n)
 	}
 }
 
@@ -138,6 +190,7 @@ func testModel(t *testing.T) (tea.Model, []logo) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir()) // Windows
 	english = false
 	t.Cleanup(func() { setTheme(themes[0]); english = false })
 	sections, err := parseCommands(commandsSrc)
@@ -174,7 +227,7 @@ func pick(t *testing.T, m tea.Model, path string) tea.Model {
 }
 
 func TestScreensFit(t *testing.T) {
-	for _, size := range [][2]int{{80, 24}, {100, 40}, {160, 50}} {
+	for _, size := range [][2]int{{20, 6}, {40, 12}, {64, 18}, {80, 24}, {100, 40}, {160, 50}} {
 		m, logos := testModel(t)
 		m, _ = m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		check := func(what string) {
@@ -261,7 +314,7 @@ func TestLoginOpensPage(t *testing.T) {
 	if _, err := run(true, "\n", "auth", "login", "--web"); err != nil || len(opened) != 1 || asked != 0 {
 		t.Errorf("--web: %v, opened %v, %d questions", err, opened, asked)
 	}
-	if _, ok := openLoginPage().(browserFailed); !ok {
+	if _, ok := openLoginPage(1)().(browserFailed); !ok {
 		t.Error("the TUI does not report a browser that fails to open")
 	}
 }
@@ -286,6 +339,45 @@ func TestPrompt(t *testing.T) {
 	}
 }
 
+func TestLauncherFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell script")
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"open", "xdg-open"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nexit 7\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	if systemBrowser("about:blank") == nil {
+		t.Error("a failing launcher was reported as success")
+	}
+}
+
+func TestFailedWrite(t *testing.T) {
+	f, err := os.Open(os.DevNull) // read-only, so writes fail
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	w := &checkedWriter{w: f}
+	if w.Write([]byte("x")); w.err == nil {
+		t.Error("the failed write was not recorded")
+	}
+}
+
+func TestMenuShowsArguments(t *testing.T) {
+	m, _ := testModel(t)
+	m = press(m, "enter", "down", "down", "down", "enter")
+	if !strings.Contains(m.View(), "nais research view <id>") {
+		t.Error("the command is shown without its arguments:\n" + m.View())
+	}
+	if m = press(m, "?", "esc"); m.(model).screen != command {
+		t.Error("help did not return to the screen it was opened from")
+	}
+}
+
 func TestLogin(t *testing.T) {
 	m, _ := testModel(t)
 	m = press(pick(t, m, "auth"), "enter", "down", "enter", "enter")
@@ -297,6 +389,11 @@ func TestLogin(t *testing.T) {
 	m = press(m, "esc", "enter", "enter") // cancel and start again
 	if m, _ = m.Update(stale); m.(model).login.frame != 0 {
 		t.Error("a cancelled attempt moved the new one")
+	}
+	m, _ = m.Update(browserFailed(stale))
+	m, _ = m.Update(codeCopied(stale))
+	if l := m.(model).login; l.warning != noWarning || l.copied {
+		t.Error("a cancelled attempt changed the new one")
 	}
 	for range approvalFrames {
 		m, _ = m.Update(loginTick(m.(model).login.attempt))
@@ -483,7 +580,7 @@ func TestDumpScreens(t *testing.T) {
 			m = pick(t, m, "auth")
 		}
 		m = press(m, keys...)
-		m, _ = m.Update(codeCopied{})
+		m, _ = m.Update(codeCopied(m.(model).login.attempt))
 		for range 3 {
 			m, _ = m.Update(loginTick(m.(model).login.attempt))
 		}

@@ -34,6 +34,7 @@ type model struct {
 	method            string // how the demo user logged in, "" when logged out; in memory only
 	width, height     int
 	helpAll           bool // full help instead of the selected command
+	helpFrom          screen
 	notice            string
 }
 
@@ -99,10 +100,10 @@ func (m model) handleKey(key string) (tea.Model, tea.Cmd) {
 		m.switchLang()
 	case "?", "h":
 		if m.screen == home || m.screen == command {
-			m.screen, m.helpAll = help, key == "h"
+			m.helpFrom, m.screen, m.helpAll = m.screen, help, key == "h"
 			m.view.SetYOffset(0)
-		} else {
-			m.screen = home
+		} else if m.screen == help {
+			m.screen = m.helpFrom
 		}
 	default:
 		switch m.screen {
@@ -113,7 +114,7 @@ func (m model) handleKey(key string) (tea.Model, tea.Cmd) {
 			case "down":
 				m.view.ScrollDown(1)
 			case "esc", "left", "enter":
-				m.screen = home
+				m.screen = m.helpFrom
 			}
 		case home:
 			return m.updateHome(key)
@@ -148,10 +149,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case codeCopied:
-		m.login.copied = true
+		if m.inBrowserLogin(int(msg)) {
+			m.login.copied = true
+		}
 		return m, nil
 	case browserFailed:
-		m.login.warning = openFailed()
+		if m.inBrowserLogin(int(msg)) {
+			m.login.warning = noBrowser
+		}
 		return m, nil
 	case loginTick:
 		return m.updateLoginTick(msg)
@@ -172,7 +177,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			n, v := find(m.sections, strings.Fields(m.rows[m.cursor].path)...)
 			text = helpText(m.sections, n, v)
 		}
-		m.view.SetContent(lipgloss.NewStyle().Padding(0, 2).Render(text))
+		m.view.SetContent(lipgloss.NewStyle().Padding(0, 2).Width(max(1, m.width)).Render(text))
 	}
 	return m, nil
 }
@@ -260,14 +265,35 @@ func (m *model) updateGallery(key string) {
 	m.refreshGallery()
 }
 
-func (m model) View() string { return paint(m.content(), m.width, m.height) }
-
-func keyHints(pairs ...string) string {
-	var out []string
-	for i := 0; i < len(pairs); i += 2 {
-		out = append(out, accentStyle.Render(pairs[i])+" "+mutedStyle.Render(pairs[i+1]))
+func (m model) View() string {
+	s := m.content()
+	if m.tooSmall() {
+		s = lipgloss.NewStyle().Width(max(1, m.width)).Render(tr("창이 작습니다. 창을 키워 주십시오.", "This window is too small. Make it larger.")) + "\n" +
+			mutedStyle.Render("Ctrl+C "+tr("종료", "quit"))
 	}
-	return " " + strings.Join(out, mutedStyle.Render(" · "))
+	return paint(s, m.width, m.height)
+}
+
+// keyHints lists shortcuts. On narrow screens it drops the ones before the
+// last, so the way out always stays visible.
+func (m model) keyHints(pairs ...string) string {
+	for {
+		var out []string
+		for i := 0; i < len(pairs); i += 2 {
+			out = append(out, accentStyle.Render(pairs[i])+" "+mutedStyle.Render(pairs[i+1]))
+		}
+		s := " " + strings.Join(out, mutedStyle.Render(" · "))
+		if n := len(pairs); lipgloss.Width(s) > m.width && n > 2 {
+			pairs = append(append([]string{}, pairs[:n-4+n%2]...), pairs[n-2:]...)
+			continue
+		}
+		return s
+	}
+}
+
+func (m model) tooSmall() bool {
+	s := m.content()
+	return lipgloss.Width(s) > m.width || lipgloss.Height(s) > m.height
 }
 
 // header is the breadcrumb and status line with a rule beneath it.
@@ -331,29 +357,32 @@ func (m model) homeContent() string {
 		b.WriteString("\n")
 	}
 	return top + "\n\n" + m.header(m.rows[m.cursor].path) + "\n\n" + b.String() + "\n " + mutedStyle.Render(m.notice) + "\n" +
-		keyHints("↑↓←→ jkl;", tr("이동", "move"), "Enter", tr("선택", "select"), "?", tr("도움말", "help"), "o·g", tr("로고", "logo"), "t", tr("테마", "theme"), "e", "KO/EN", "q", tr("종료", "quit"))
+		m.keyHints("↑↓←→ jkl;", tr("이동", "move"), "Enter", tr("선택", "select"), "?", tr("도움말", "help"), "o·g", tr("로고", "logo"), "t", tr("테마", "theme"), "e", "KO/EN", "q", tr("종료", "quit"))
 }
 
 func (m model) content() string {
 	switch m.screen {
 	case gallery:
 		return m.header(tr("로고", "logo")) + "\n " + mutedStyle.Render(ansi.Truncate(localized(m.logos[m.selected].Concept), max(1, m.width-2), "…")) + "\n" + m.view.View() + "\n" +
-			keyHints("↑↓←→ jkl; 1-4", tr("이동", "move"), "Enter", tr("적용", "apply"), "t", tr("테마", "theme"), "e", "KO/EN", "Esc", tr("뒤로", "back"))
+			m.keyHints("↑↓←→ jkl; 1-4", tr("이동", "move"), "Enter", tr("적용", "apply"), "t", tr("테마", "theme"), "e", "KO/EN", "Esc", tr("뒤로", "back"))
 	case help:
 		path := m.rows[m.cursor].path
 		if m.helpAll {
 			path = ""
 		}
 		return m.header(strings.TrimSpace("help "+path)) + "\n\n" + m.view.View() + "\n\n" +
-			keyHints("↑↓", tr("스크롤", "scroll"), "Esc", tr("뒤로", "back"), "q", tr("종료", "quit"))
+			m.keyHints("↑↓", tr("스크롤", "scroll"), "Esc", tr("뒤로", "back"), "q", tr("종료", "quit"))
 	case command:
 		r := m.rows[m.cursor]
-		extra := ""
+		usage, extra := "$ nais "+r.path, ""
+		if _, v := find(m.sections, strings.Fields(r.path)...); v != nil && v.args != "" {
+			usage += " " + v.args
+		}
 		if r.path == "auth status" {
 			extra = "\n\n  " + mutedStyle.Render(tr("로그인 방식: ", "Logged in with: ")) + brightStyle.Render(methodName(m.method))
 		}
-		return m.header(r.path) + "\n\n  " + brightStyle.Render(r.label) + "\n\n  " + accentStyle.Render("$ nais "+r.path) + extra +
-			"\n\n  " + mutedStyle.Render(demoNotice()) + "\n\n" + keyHints("Esc", tr("뒤로", "back"), "?", tr("도움말", "help"), "t", tr("테마", "theme"), "e", "KO/EN", "q·Ctrl+C", tr("종료", "quit"))
+		return m.header(r.path) + "\n\n  " + brightStyle.Render(r.label) + "\n\n  " + accentStyle.Render(usage) + extra +
+			"\n\n  " + mutedStyle.Render(demoNotice()) + "\n\n" + m.keyHints("Esc", tr("뒤로", "back"), "?", tr("도움말", "help"), "t", tr("테마", "theme"), "e", "KO/EN", "q·Ctrl+C", tr("종료", "quit"))
 	case login:
 		return m.loginView()
 	}
