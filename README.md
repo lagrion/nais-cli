@@ -82,13 +82,30 @@ go build -o nais .
 ./nais
 ```
 
-Windows에서는 `go build -o nais.exe .`로 빌드하고 `.\nais.exe`로 실행합니다.
+Windows에서는 PowerShell에서 이렇게 빌드하고 실행합니다.
 
-어디서나 `nais`로 실행하려면 빌드한 파일을 `PATH`에 있는 폴더로 옮깁니다. macOS와 Linux의 예시입니다.
+```powershell
+go build -o nais.exe .
+.\nais.exe
+```
+
+### 어디서나 `nais`로 실행하기
+
+빌드한 파일을 `PATH`에 있는 폴더로 복사합니다.
+
+macOS, Linux:
 
 ```sh
 sudo install -m 755 nais /usr/local/bin/nais
 ```
+
+Windows(PowerShell, 관리자 권한 필요 없음):
+
+```powershell
+Copy-Item nais.exe "$env:LOCALAPPDATA\Microsoft\WindowsApps\nais.exe"
+```
+
+이 폴더는 Windows 10과 11에서 기본으로 `PATH`에 들어 있습니다. 새 터미널을 열고 `nais`를 실행합니다.
 
 지우려면 그 파일과 사용자 설정 폴더의 `nais-cli/`를 삭제합니다.
 
@@ -222,4 +239,6 @@ go test ./...
 
 ## 라이선스
 
-[MIT](LICENSE)
+코드는 [MIT 라이선스](LICENSE)로 배포합니다.
+
+국가과학AI연구센터(NAIS)와 과학AI통합플랫폼의 명칭, 로고, 심볼은 MIT 라이선스 대상이 아닙니다. 이에 대한 권리는 각 권리자에게 있습니다.
