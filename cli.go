@@ -1,0 +1,311 @@
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+)
+
+//go:embed AGENTS.md
+var agentsGuide string
+
+// cliError is an error an agent can act on without parsing prose.
+type cliError struct {
+	Code        string   `json:"code"`
+	Message     string   `json:"message"`
+	Suggestions []string `json:"suggestions,omitempty"`
+	Help        string   `json:"help"`
+}
+
+func (e *cliError) Error() string {
+	s := e.Message
+	if len(e.Suggestions) > 0 {
+		s += "\n" + tr("혹시 이것입니까? ", "Did you mean: ") + strings.Join(e.Suggestions, ", ")
+	}
+	return s + "\n" + tr("도움말: ", "Help: ") + e.Help
+}
+
+// globals are the flags accepted anywhere on the command line.
+type globals struct {
+	json, help, version bool
+	rest                []string
+}
+
+func parseGlobals(args []string) (globals, error) {
+	var g globals
+	for i := 0; i < len(args); i++ {
+		name, value, inline := strings.Cut(args[i], "=")
+		switch name {
+		case "--json":
+			g.json = true
+		case "--help", "-h":
+			g.help = true
+		case "--version":
+			g.version = true
+		case "--lang":
+			if !inline && i+1 < len(args) {
+				i++
+				value = args[i]
+			}
+			if !setLang(value) {
+				return g, &cliError{Code: "invalid_value", Message: tr("--lang에는 ko 또는 en을 넣어 주십시오.", "--lang takes ko or en."),
+					Suggestions: []string{"ko", "en"}, Help: "nais --help"}
+			}
+		default:
+			g.rest = append(g.rest, args[i])
+		}
+	}
+	return g, nil
+}
+
+type invocation struct {
+	args  []string
+	flags map[string]any
+}
+
+// parseVerb checks arguments and flags against the catalog.
+func parseVerb(n *noun, v *verb, in []string) (invocation, error) {
+	out := invocation{args: []string{}, flags: map[string]any{}}
+	help := "nais " + n.name + " " + v.name + " --help"
+	fail := func(code, message string, suggestions ...string) (invocation, error) {
+		return out, &cliError{code, message, suggestions, help}
+	}
+	specs := map[string]string{}
+	var names []string
+	for _, f := range v.flags {
+		name, kind, _ := strings.Cut(f, " ")
+		specs[name] = kind
+		names = append(names, name)
+	}
+	for i := 0; i < len(in); i++ {
+		if !strings.HasPrefix(in[i], "-") || in[i] == "-" {
+			out.args = append(out.args, in[i])
+			continue
+		}
+		name, value, inline := strings.Cut(in[i], "=")
+		kind, ok := specs[name]
+		if !ok {
+			return fail("unknown_flag", fmt.Sprintf(tr("알 수 없는 옵션 %s", "unknown flag %s"), name), closest(name, names)...)
+		}
+		key := strings.TrimPrefix(name, "--")
+		if kind == "" {
+			if inline {
+				return fail("invalid_value", fmt.Sprintf(tr("%s에는 값을 넣지 않습니다.", "%s does not take a value."), name))
+			}
+			out.flags[key] = true
+			continue
+		}
+		if !inline {
+			if i+1 >= len(in) || strings.HasPrefix(in[i+1], "--") {
+				return fail("invalid_value", fmt.Sprintf(tr("%s에 값이 필요합니다: %s", "%s needs a value: %s"), name, kind))
+			}
+			i++
+			value = in[i]
+		}
+		if choices := strings.Split(kind, "|"); len(choices) > 1 && !slices.Contains(choices, value) {
+			return fail("invalid_value", fmt.Sprintf(tr("%s 값 %q을(를) 쓸 수 없습니다.", "%s does not accept %q."), name, value), choices...)
+		}
+		out.flags[key] = value
+	}
+	required, limit := 0, 0
+	for _, a := range strings.Fields(v.args) {
+		if !strings.HasPrefix(a, "[") {
+			required++
+		}
+		limit++
+		if strings.HasSuffix(a, "...") {
+			limit = len(out.args) + 1
+		}
+	}
+	if strings.Contains(v.args, "/") { // <owner>/<skill> is one argument
+		required, limit = 1, 1
+	}
+	if len(out.args) < required {
+		return fail("missing_argument", tr("인수가 필요합니다: ", "missing argument: ")+v.args)
+	}
+	if len(out.args) > limit {
+		return fail("too_many_arguments", fmt.Sprintf(tr("인수가 너무 많습니다: %s", "too many arguments: %s"), strings.Join(out.args[limit:], " ")))
+	}
+	return out, nil
+}
+
+// closest returns the candidates within a small edit distance of word.
+func closest(word string, candidates []string) []string {
+	var out []string
+	for _, c := range candidates {
+		if d := distance(word, c); d <= 2 && d < len(c) || len(word) > 2 && strings.HasPrefix(c, word) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func distance(a, b string) int {
+	row := make([]int, len(b)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		prev := row[0]
+		row[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			prev, row[j] = row[j], min(row[j]+1, row[j-1]+1, prev+cost)
+		}
+	}
+	return row[len(b)]
+}
+
+// synonyms point words agents tend to try at the gh-style verb.
+var synonyms = map[string][]string{
+	"get": {"view"}, "show": {"view"}, "read": {"view"}, "info": {"view"}, "ls": {"list"},
+	"new": {"create"}, "add": {"create", "install"}, "start": {"create", "run"}, "stop": {"cancel"},
+	"rm": {"delete"}, "remove": {"delete"}, "upload": {"publish"}, "validate": {"publish"}, "logs": {"view"}, "status": {"view"},
+}
+
+func unknownCommand(word, parent string, candidates []string) error {
+	hits := closest(word, candidates)
+	for _, s := range synonyms[word] {
+		if slices.Contains(candidates, s) && !slices.Contains(hits, s) {
+			hits = append(hits, s)
+		}
+	}
+	return &cliError{"unknown_command", fmt.Sprintf(tr("알 수 없는 명령 %q", "unknown command %q"), word), hits, parent + " --help"}
+}
+
+type verbJSON struct {
+	Command     string   `json:"command"`
+	Description string   `json:"description"`
+	Args        string   `json:"args"`
+	Flags       []string `json:"flags"`
+}
+
+type nounJSON struct {
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	Commands    []verbJSON `json:"commands"`
+	Examples    []string   `json:"examples"`
+}
+
+// catalog describes the whole CLI, one noun, or one verb.
+func catalog(sections []section, only *noun, onlyVerb *verb) any {
+	nouns := []nounJSON{}
+	for _, s := range sections {
+		for _, n := range s.nouns {
+			if only != nil && n.name != only.name {
+				continue
+			}
+			j := nounJSON{n.name, localized(n.label), nil, n.examples}
+			for _, v := range n.verbs {
+				if onlyVerb == nil || v.name == onlyVerb.name {
+					j.Commands = append(j.Commands, verbJSON{"nais " + n.name + " " + v.name, localized(v.label), v.args, append([]string{}, v.flags...)})
+				}
+			}
+			nouns = append(nouns, j)
+		}
+	}
+	return map[string]any{"ok": true, "demo": true, "version": version, "global_flags": []string{"--json", "--help", "--version", "--lang ko|en"}, "commands": nouns}
+}
+
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	return enc.Encode(v)
+}
+
+// runCLI handles everything except starting the TUI.
+func runCLI(sections []section, g globals, tty bool, w io.Writer, showLogos func() string) error {
+	words := g.rest
+	if len(words) > 0 && words[0] == "help" {
+		g.help, words = true, words[1:]
+		if len(words) > 0 && words[0] == "agents" {
+			fmt.Fprint(w, agentsGuide)
+			return nil
+		}
+	}
+	show := func(n *noun, v *verb) error {
+		if g.json {
+			return writeJSON(w, catalog(sections, n, v))
+		}
+		_, err := fmt.Fprint(w, helpText(sections, n, v))
+		return err
+	}
+	if g.version {
+		if g.json {
+			return writeJSON(w, map[string]any{"ok": true, "demo": true, "version": version})
+		}
+		fmt.Fprintln(w, "nais version "+version+" (demo)")
+		return nil
+	}
+	if len(words) == 0 {
+		return show(nil, nil)
+	}
+	switch words[0] {
+	case "tree":
+		if g.json || g.help {
+			return show(nil, nil)
+		}
+		fmt.Fprintln(w, treeText(sections))
+		return nil
+	case "logos":
+		fmt.Fprintln(w, showLogos())
+		return nil
+	}
+	n, v := find(sections, words...)
+	if n == nil {
+		names := []string{"tree", "logos", "help"}
+		for _, s := range sections {
+			for _, n := range s.nouns {
+				names = append(names, n.name)
+			}
+		}
+		if strings.HasPrefix(words[0], "-") {
+			return &cliError{"unknown_flag", fmt.Sprintf(tr("알 수 없는 옵션 %s", "unknown flag %s"), words[0]), nil, "nais --help"}
+		}
+		return unknownCommand(words[0], "nais", names)
+	}
+	if v == nil && len(words) > 1 {
+		var names []string
+		for _, v := range n.verbs {
+			names = append(names, v.name)
+		}
+		return unknownCommand(words[1], "nais "+n.name, names)
+	}
+	if v == nil || g.help {
+		return show(n, v)
+	}
+	call, err := parseVerb(n, v, words[2:])
+	if err != nil {
+		return err
+	}
+	if slices.Contains(v.flags, "--yes") && call.flags["yes"] == nil && (g.json || !tty) {
+		return &cliError{"confirmation_required", tr("삭제하려면 --yes가 필요합니다. 먼저 사용자에게 확인하십시오.", "Deleting needs --yes. Confirm with the user first."),
+			nil, "nais " + n.name + " " + v.name + " --help"}
+	}
+	if g.json {
+		return writeJSON(w, map[string]any{"ok": true, "demo": true, "executed": false,
+			"command": n.name + " " + v.name, "args": call.args, "flags": call.flags})
+	}
+	fmt.Fprintf(w, "nais %s %s · %s\n%s\n", n.name, v.name, localized(v.label), demoNotice())
+	return nil
+}
+
+// reportError prints err for people, or as JSON for agents.
+func reportError(w io.Writer, err error, asJSON bool) {
+	if !asJSON {
+		fmt.Fprintln(w, err)
+		return
+	}
+	var ce *cliError
+	if !errors.As(err, &ce) {
+		ce = &cliError{Code: "internal", Message: err.Error(), Help: "nais --help"}
+	}
+	writeJSON(w, map[string]any{"ok": false, "error": ce})
+}

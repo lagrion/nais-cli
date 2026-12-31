@@ -1,0 +1,100 @@
+# [한국어 / English]                          help section
+# noun | 한국어 / English
+#   verb | 한국어 / English | arguments | flags
+#   $ example
+
+[핵심 명령 / CORE COMMANDS]
+auth | 플랫폼 로그인 관리 / Authenticate with the platform
+  login | 로그인 / Log in to an account
+  logout | 로그아웃 / Log out of an account
+  status | 로그인 상태 보기 / Display authentication state
+  $ nais auth login
+  $ nais auth status
+research | 연구 관리 / Manage research projects
+  create | 연구 만들기 / Create a research project | [<question>] | --field string
+  list | 연구 목록 / List research projects | | --status string, --limit int
+  view | 연구 상세 보기 / View a research project | <id> | --web
+  resume | 멈춘 연구 이어하기 / Resume a paused research project | <id>
+  delete | 연구 삭제 / Delete a research project | <id> | --yes
+  $ nais research create "촉매의 수소 흡착"
+  $ nais research view 12 --web
+agent | 에이전트 작업 관리 / Manage agent tasks
+  create | 작업 맡기기 / Create an agent task | [<prompt>] | --type auto|code, --research id
+  list | 작업 목록 / List agent tasks | | --type auto|code, --limit int
+  view | 작업 상세 보기 / View an agent task | <id> | --log, --web
+  watch | 끝날 때까지 지켜보기 / Watch a task until it completes | <id>
+  cancel | 작업 취소 / Cancel an agent task | <id>
+  $ nais agent create "실험 결과 정리" --type auto
+  $ nais agent watch 7
+chat | 대화 관리 / Manage chats
+  create | 새 대화 / Start a chat | [<message>] | --model string
+  list | 대화 목록 / List chats | | --limit int
+  view | 대화 보기 / View a chat | <id> | --web
+  delete | 대화 삭제 / Delete a chat | <id> | --yes
+  $ nais chat create "논문 초록 다듬기"
+skill | 내 스킬과 공유 스킬 관리 / Manage your own and shared agent skills
+  search | 공유된 스킬 찾기 / Search for shared skills | <query> | --scope org|common|all
+  preview | 설치 전에 내용 확인 / Preview a skill before installing | <owner>/<skill>
+  install | 남의 스킬 가져오기 / Install a shared skill | <owner>/<skill>
+  list | 스킬 목록 / List skills | | --scope mine|org|common|all
+  publish | 내 스킬 검사하고 올리기 / Validate and publish your skill | [<directory>] | --scope mine|org, --dry-run
+  update | 설치한 스킬 업데이트 / Update installed skills | [<skill>] | --all
+  delete | 내 스킬 삭제 / Delete your skill | <skill> | --yes
+  $ nais skill list --scope mine
+  $ nais skill publish ./my-skill --dry-run
+  $ nais skill preview nais/report-writer
+model | 언어 모델 보기와 선택 / View and select language models
+  list | 모델 목록 / List models
+  view | 모델 상세 보기 / View a model | <model>
+  set-default | 기본 모델 정하기 / Set the default model | <model>
+  $ nais model list
+
+[연구 명령 / RESEARCH COMMANDS]
+experiment | 실험 실행 관리 / Manage experiment runs
+  run | 실험 실행 / Run an experiment | <file> | --research id
+  list | 실험 목록 / List experiment runs | | --status string, --limit int
+  view | 실험 상세 보기 / View an experiment run | <id> | --log
+  watch | 끝날 때까지 지켜보기 / Watch a run until it completes | <id>
+  cancel | 실험 취소 / Cancel an experiment run | <id>
+  $ nais experiment run ./experiment.yaml
+  $ nais experiment view 31 --log
+paper | 논문 찾기와 작성 / Search and write papers
+  search | 논문 찾기 / Search papers | <query> | --limit int
+  view | 논문 보기 / View a paper | <id> | --summary, --web
+  create | 초안 만들기 / Create a draft | | --research id
+  export | 원고 내보내기 / Export a manuscript | <id> | --format docx|pdf|md
+  $ nais paper search "고온 초전도체"
+dataset | 데이터 관리 / Manage datasets
+  search | 데이터 찾기 / Search datasets | <query> | --limit int
+  list | 데이터 목록 / List datasets | | --scope mine|org|all
+  view | 데이터 상세 보기 / View a dataset | <id>
+  upload | 데이터 올리기 / Upload a dataset | <file>...
+  download | 데이터 내려받기 / Download a dataset | <id> | --dir string
+  $ nais dataset upload ./result.csv
+artifact | 작업물 관리 / Manage artifacts
+  list | 작업물 목록 / List artifacts | | --limit int
+  view | 작업물 보기 / View an artifact | <id> | --web
+  download | 작업물 내려받기 / Download an artifact | <id> | --dir string
+  delete | 작업물 삭제 / Delete an artifact | <id> | --yes
+  $ nais artifact download 5
+
+[추가 명령 / ADDITIONAL COMMANDS]
+wiki | 내 위키 관리 / Manage your wiki
+  list | 문서 목록 / List pages
+  view | 문서 보기 / View a page | <page> | --web
+  create | 문서 만들기 / Create a page | [<title>]
+  edit | 문서 고치기 / Edit a page | <page>
+  $ nais wiki view 실험노트
+key | API 키 관리 / Manage API keys
+  create | 키 만들기 / Create a key | <name> | --expires date
+  list | 키 목록 / List keys
+  delete | 키 삭제 / Delete a key | <name> | --yes
+  $ nais key create my-key
+config | 개인 설정 관리 / Manage your configuration
+  list | 설정 목록 / List settings
+  get | 설정 값 보기 / Print a setting | <key>
+  set | 설정 값 바꾸기 / Change a setting | <key> <value>
+  $ nais config set language en
+usage | 사용량 보기 / View usage
+  view | 이번 달 사용량 / View this month's usage | | --month string
+  $ nais usage view
