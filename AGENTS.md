@@ -1,6 +1,6 @@
 # Using nais from an AI agent
 
-`nais` is a demo. Commands are parsed and checked, but nothing is executed: no network, no login, no changes. Every JSON result says `"executed": false`. Never report a demo result as real work.
+`nais` is a demo. Commands are parsed and checked, but nothing is executed: no network, no login, no changes. The one exception is `auth login` in a terminal: it asks how to log in, copies a sample code to the clipboard and opens the public login page. With `--json` or without a terminal it does none of that. Every JSON result says `"executed": false`. Never report a demo result as real work.
 
 ## Rules
 
@@ -8,7 +8,8 @@
 - Discover commands with `nais tree --json`, or `nais <command> --help --json` for one command. Do not guess names or flags.
 - Never run bare `nais` to do work. It opens a full-screen UI for people. Without a terminal it prints help instead.
 - `delete` needs `--yes` when there is no terminal or with `--json`. Ask the user before you add it.
-- Nothing prompts for input. A missing argument is an error, not a question.
+- `auth login --web` needs a person at a browser. Without one, use `auth login --with-token` and pass the token on stdin, never as an argument.
+- With `--json` or without a terminal, nothing prompts for input. A missing argument is an error, not a question.
 
 ## Shape
 
@@ -38,4 +39,4 @@ Error codes: `unknown_command`, `unknown_flag`, `invalid_value`, `missing_argume
 - Commands live in `commands.txt`; the format is described at the top of the file.
 - User-facing text needs both languages: `tr("한국어", "English")`, or `한국어 / English` in labels.
 - Run `go vet ./... && go test ./...` before you finish.
-- Keep it a demo. Do not add network calls, credentials, or internal names and addresses.
+- Keep it a demo. Do not add network calls, credentials, or internal names and addresses. The public login page in `browser.go` is the only address allowed.

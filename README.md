@@ -1,12 +1,12 @@
 # nais-cli
 
-국가과학AI연구센터(NAIS, National AI Institute for Science)를 주제로 만든 터미널 도구 **데모**입니다. 과학 AI 플랫폼을 터미널에서 관리한다면 어떤 모습일지 화면과 명령 구조로 보여 줍니다.
+국가과학AI연구센터(NAIS, National AI Institute for Science)를 주제로 만든 터미널 도구 **데모**입니다. 과학AI통합플랫폼을 터미널에서 관리한다면 어떤 모습일지 화면과 명령 구조로 보여 줍니다.
 
 ![nais 첫 화면](assets/home.png)
 
 > [!IMPORTANT]
-> 데모이므로 명령은 실제로 실행되지 않고, 서버에도 연결하지 않습니다.
-> 로그인 화면에 입력한 값은 저장하거나 전송하지 않습니다. 그래도 실제 비밀번호는 입력하지 마십시오.
+> 데모이므로 명령은 실제로 실행되지 않고, 서버와 통신하지 않습니다. `auth login`만 로그인 페이지를 브라우저로 엽니다.
+> 로그인 화면에 입력한 값은 저장하거나 전송하지 않습니다. 그래도 실제 토큰은 입력하지 마십시오.
 
 ## 소개
 
@@ -15,6 +15,61 @@
 - **한국어와 영어:** 기본은 한국어이고 `e`로 바꿉니다.
 - **로고 4종, 테마 6종:** 화면에서 단축키로 바꾸면 다음 실행에도 유지됩니다.
 - **AI 에이전트 지원:** 모든 명령이 `--json` 출력을 지원합니다.
+
+## 왜 CLI인가
+
+웹 화면은 사람이 보면서 하나씩 누를 때 편합니다. `nais`는 웹 화면만으로는 하기 어려운 **자동화와 연결**을 맡습니다.
+
+> 아래는 `nais`가 지향하는 사용 방식입니다. 데모에서는 명령 형식만 확인하고 실제로 실행하지 않습니다.
+
+| 하려는 일 | 웹 화면 | `nais` |
+|---|---|---|
+| AI 에이전트에게 맡기기 | 화면을 읽고 눌러야 해서 느리고 불안정함 | 명령과 JSON으로 바로 실행 |
+| 같은 작업 반복 | 매번 직접 클릭 | 스크립트로 한 번에 처리 |
+| 내 컴퓨터의 파일, 코드와 연결 | 파일을 골라 올리고 내려받기 | 작업 폴더에서 바로 사용 |
+| 정해진 시간에 실행 | 웹에서 제공하는 기능 안에서만 가능 | cron, CI 등 쓰던 도구로 실행 |
+| 원격 서버에서 작업 | 브라우저가 필요함 | SSH 터미널에서 실행 |
+| 작업 과정 남기기 | 클릭한 순서가 남지 않음 | 명령을 Git에 저장해 그대로 재현 |
+
+### AI 에이전트가 연구 과정을 관리
+
+Claude Code나 Codex에 이렇게 부탁할 수 있습니다.
+
+> "이 폴더의 결과 데이터를 올리고 실험을 돌려 줘. 끝나면 로그를 보고 논문 초안까지 만들어 줘."
+
+에이전트는 `nais tree --json`으로 쓸 수 있는 명령을 스스로 찾아 차례로 실행합니다.
+
+```sh
+nais dataset upload ./result.csv --json
+nais experiment run ./experiment.yaml --research 12 --json
+nais experiment watch 31 --json          # 끝날 때까지 대기
+nais experiment view 31 --log --json     # 로그를 읽고 다음 작업 판단
+nais paper create --research 12 --json
+```
+
+- **스스로 고침:** 명령이 틀리면 오류 코드와 추천 명령을 받아 다시 시도합니다.
+- **멈추지 않음:** 에이전트가 실행할 때는 질문을 띄우고 기다리지 않습니다.
+- **함부로 지우지 않음:** 삭제에는 `--yes`가 필요하고, 에이전트 지침에 먼저 사용자에게 확인하도록 적어 두었습니다.
+
+### 반복 작업을 한 번에
+
+```sh
+# 실험 설정 파일을 모두 실행
+for f in experiments/*.yaml; do
+  nais experiment run "$f" --json
+done
+```
+
+### 팀의 스킬을 코드처럼 관리
+
+스킬을 Git에서 함께 고치고, 올리기 전에 검사하고, 통과하면 공유합니다.
+
+```sh
+nais skill publish ./my-skill --dry-run    # 검사만
+nais skill publish ./my-skill --scope org  # 기관에 공유
+```
+
+그래프를 살펴보거나 문서를 함께 읽을 때는 웹이 더 편합니다. `--web`을 지원하는 명령은 결과를 웹에서 이어 보도록 설계했습니다.
 
 ## 설치
 
@@ -62,11 +117,39 @@ sudo install -m 755 nais /usr/local/bin/nais
 | `t` | 테마 바꾸기(기본 파스텔 다크, 다크, 라이트, 먹, 파스텔 라이트, 네이비) |
 | `e` | 한국어, 영어 바꾸기(기본 한국어) |
 | `Esc` | 뒤로 |
-| `q` 또는 `Ctrl+C` | 종료(로그인 화면에서는 `Ctrl+C`만) |
+| `q` 또는 `Ctrl+C` | 종료(토큰 입력 칸에서는 `Ctrl+C`만) |
 
 한글 입력 상태에서도 같은 자리의 키가 그대로 동작합니다(예: `q`와 `ㅂ`).
 
 고른 로고, 테마, 언어는 사용자 설정 폴더의 `nais-cli/`에 저장됩니다.
+
+### 로그인
+
+`nais auth login`은 두 가지 방식을 보여 줍니다. 비밀번호는 터미널에 입력하지 않습니다.
+
+- **브라우저:** 일회용 코드가 클립보드에 복사되고, 브라우저에서 그 코드를 승인합니다. 비밀번호와 2차 인증(패스키)은 브라우저에서 끝나고, 터미널은 승인 결과만 받습니다.
+- **토큰:** 브라우저를 쓸 수 없는 서버와 자동화에 씁니다. 셸 기록에 남지 않도록 표준 입력으로 넘깁니다.
+
+```sh
+nais auth login                            # 화살표로 방식 선택
+nais auth login --web                      # 바로 브라우저로 로그인
+nais auth login --with-token < token.txt   # 토큰으로 로그인
+```
+
+```
+? 어떻게 로그인하시겠습니까? 브라우저로 로그인
+
+! 일회용 코드(DEMO-7K4M)를 클립보드에 복사했습니다
+  브라우저에서 로그인한 뒤 이 코드를 입력해 주십시오.
+Enter를 누르면 브라우저에서 https://lab.nais.re.kr/login 페이지가 열립니다...
+✓ 인증이 끝났습니다. (데모: 실제 로그인은 아닙니다)
+```
+
+메뉴 화면에서도 같은 순서로 진행합니다.
+
+![브라우저 승인을 기다리는 화면](assets/login.png)
+
+데모에서는 Enter를 누르면 [로그인 페이지](https://lab.nais.re.kr/login)만 브라우저로 엽니다. 코드는 예시이고, 잠시 뒤 승인된 것으로 표시할 뿐 실제로 로그인되지 않습니다. 토큰은 읽지 않습니다.
 
 ## 화면
 
@@ -89,22 +172,22 @@ sudo install -m 755 nais /usr/local/bin/nais
 ```
 nais
 │
-│  핵심 명령
-├─ auth        login logout status
+│  연구
 ├─ research    create list view resume delete
+├─ experiment  run list view watch cancel
+├─ paper       search view create export
+├─ dataset     search list view upload download
+├─ artifact    list view download delete
+├─ wiki        list view create edit
+│
+│  AI 도구
 ├─ agent       create list view watch cancel
 ├─ chat        create list view delete
 ├─ skill       search preview install list publish update delete
 ├─ model       list view set-default
 │
-│  연구 명령
-├─ experiment  run list view watch cancel
-├─ paper       search view create export
-├─ dataset     search list view upload download
-├─ artifact    list view download delete
-│
-│  추가 명령
-├─ wiki        list view create edit
+│  계정과 설정
+├─ auth        login logout status
 ├─ key         create list delete
 ├─ config      list get set
 └─ usage       view

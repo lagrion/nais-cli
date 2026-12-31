@@ -348,35 +348,99 @@
     "t": "⢸⣿⠿⠿⠛⠁",
     "c": "#84B7CA",
     "b": true
+   },
+   {
+    "t": "                 ",
+    "c": "#8A93A6"
+   },
+   {
+    "t": "과학",
+    "c": "#DCE4F5",
+    "b": true
+   },
+   {
+    "t": "AI",
+    "c": "#75BDA0",
+    "b": true
+   },
+   {
+    "t": "통합플랫폼 ",
+    "c": "#DCE4F5",
+    "b": true
+   },
+   {
+    "t": "· NAIS CLI",
+    "c": "#8A93A6"
    }
   ]
  ],
  "id": "3",
- "nameRow": 8,
- "nameEN": [
-  {
-   "t": "  ",
-   "c": "#DCE4F5",
-   "b": true
-  },
-  {
-   "t": "⠐⢿⣿⣿⣿⣿⣿⡇",
-   "c": "#7CBABE",
-   "b": true
-  },
-  {
-   "t": "⢸⣿⣿⣿⣿⣿⡿⠂",
-   "c": "#84B7CA",
-   "b": true
-  },
-  {
-   "t": "      ",
-   "c": "#8A93A6"
-  },
-  {
-   "t": "National AI Institute for Science(NAIS)",
-   "c": "#DCE4F5",
-   "b": true
-  }
- ]
+ "en": {
+  "8": [
+   {
+    "t": "  ",
+    "c": "#DCE4F5",
+    "b": true
+   },
+   {
+    "t": "⠐⢿⣿⣿⣿⣿⣿⡇",
+    "c": "#7CBABE",
+    "b": true
+   },
+   {
+    "t": "⢸⣿⣿⣿⣿⣿⡿⠂",
+    "c": "#84B7CA",
+    "b": true
+   },
+   {
+    "t": "      ",
+    "c": "#8A93A6"
+   },
+   {
+    "t": "National AI Institute for Science(NAIS)",
+    "c": "#DCE4F5",
+    "b": true
+   }
+  ],
+  "9": [
+   {
+    "t": "    ",
+    "c": "#DCE4F5",
+    "b": true
+   },
+   {
+    "t": "⠈⠛⠿⠿⣿⡇",
+    "c": "#7CBABE",
+    "b": true
+   },
+   {
+    "t": "⢸⣿⠿⠿⠛⠁",
+    "c": "#84B7CA",
+    "b": true
+   },
+   {
+    "t": "                ",
+    "c": "#8A93A6"
+   },
+   {
+    "t": "Science ",
+    "c": "#DCE4F5",
+    "b": true
+   },
+   {
+    "t": "AI ",
+    "c": "#75BDA0",
+    "b": true
+   },
+   {
+    "t": "Platform ",
+    "c": "#DCE4F5",
+    "b": true
+   },
+   {
+    "t": "· NAIS CLI",
+    "c": "#8A93A6"
+   }
+  ]
+ }
 }

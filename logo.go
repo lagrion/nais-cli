@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -31,8 +30,7 @@ type segment struct {
 type art struct {
 	ID, Name, Concept string
 	Lines             [][]segment
-	NameRow           int       // row holding the official name
-	NameEN            []segment // its English replacement
+	EN                map[int][]segment // English replacements, by row
 }
 
 //go:embed logo-art/*.json
@@ -55,8 +53,8 @@ func init() {
 func (a *art) render() string {
 	rows := make([]string, len(a.Lines))
 	for i, line := range a.Lines {
-		if english && i == a.NameRow {
-			line = a.NameEN
+		if en, ok := a.EN[i]; ok && english {
+			line = en
 		}
 		for _, s := range line {
 			rows[i] += fg(adapt(s.Color)).Bold(s.Bold).Render(s.Text)
@@ -84,15 +82,18 @@ func (l logo) render() string {
 	}
 	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color(active.border)).
 		Padding(1, 3).Render(l.wordmark() + "\n\n" + brightStyle.Render(officialName()) + "\n" +
-		mutedStyle.Render("NAIS CLI · ") + accentStyle.Render("AI Research"))
+		accentStyle.Render(tr("과학AI통합플랫폼", "Science AI Platform")) + mutedStyle.Render(" · NAIS CLI"))
 }
 
 // renderSmall is a shorter version for low windows.
 func (l logo) renderSmall() string {
 	if l.art != nil { // drop the blank rows
-		rows := slices.DeleteFunc(strings.Split(l.art.render(), "\n"), func(r string) bool {
-			return strings.TrimSpace(ansi.Strip(r)) == ""
-		})
+		var rows []string
+		for _, r := range strings.Split(l.art.render(), "\n") {
+			if strings.TrimSpace(ansi.Strip(r)) != "" {
+				rows = append(rows, r)
+			}
+		}
 		return strings.Join(rows, "\n")
 	}
 	return l.wordmark() + "\n" + brightStyle.Render(officialName())

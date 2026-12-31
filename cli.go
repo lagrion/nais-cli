@@ -293,6 +293,9 @@ func runCLI(sections []section, g globals, tty bool, w io.Writer, showLogos func
 		return writeJSON(w, map[string]any{"ok": true, "demo": true, "executed": false,
 			"command": n.name + " " + v.name, "args": call.args, "flags": call.flags})
 	}
+	if tty && n.name == "auth" && v.name == "login" && call.flags["with-token"] == nil {
+		return loginCLI(w, call.flags["web"] != nil)
+	}
 	fmt.Fprintf(w, "nais %s %s · %s\n%s\n", n.name, v.name, localized(v.label), demoNotice())
 	return nil
 }

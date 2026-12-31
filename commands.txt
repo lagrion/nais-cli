@@ -3,13 +3,7 @@
 #   verb | 한국어 / English | arguments | flags
 #   $ example
 
-[핵심 명령 / CORE COMMANDS]
-auth | 플랫폼 로그인 관리 / Authenticate with the platform
-  login | 로그인 / Log in to an account
-  logout | 로그아웃 / Log out of an account
-  status | 로그인 상태 보기 / Display authentication state
-  $ nais auth login
-  $ nais auth status
+[연구 / RESEARCH]
 research | 연구 관리 / Manage research projects
   create | 연구 만들기 / Create a research project | [<question>] | --field string
   list | 연구 목록 / List research projects | | --status string, --limit int
@@ -18,6 +12,41 @@ research | 연구 관리 / Manage research projects
   delete | 연구 삭제 / Delete a research project | <id> | --yes
   $ nais research create "촉매의 수소 흡착"
   $ nais research view 12 --web
+experiment | 실험 실행 관리 / Manage experiment runs
+  run | 실험 실행 / Run an experiment | <file> | --research id
+  list | 실험 목록 / List experiment runs | | --status string, --limit int
+  view | 실험 상세 보기 / View an experiment run | <id> | --log
+  watch | 끝날 때까지 지켜보기 / Watch a run until it completes | <id>
+  cancel | 실험 취소 / Cancel an experiment run | <id>
+  $ nais experiment run ./experiment.yaml
+  $ nais experiment view 31 --log
+paper | 논문 찾기와 작성 / Search and write papers
+  search | 논문 찾기 / Search papers | <query> | --limit int
+  view | 논문 보기 / View a paper | <id> | --summary, --web
+  create | 초안 만들기 / Create a draft | | --research id
+  export | 원고 내보내기 / Export a manuscript | <id> | --format docx|pdf|md
+  $ nais paper search "고온 초전도체"
+dataset | 데이터 관리 / Manage datasets
+  search | 데이터 찾기 / Search datasets | <query> | --limit int
+  list | 데이터 목록 / List datasets | | --scope mine|org|all
+  view | 데이터 상세 보기 / View a dataset | <id>
+  upload | 데이터 올리기 / Upload a dataset | <file>...
+  download | 데이터 내려받기 / Download a dataset | <id> | --dir string
+  $ nais dataset upload ./result.csv
+artifact | 작업물 관리 / Manage artifacts
+  list | 작업물 목록 / List artifacts | | --limit int
+  view | 작업물 보기 / View an artifact | <id> | --web
+  download | 작업물 내려받기 / Download an artifact | <id> | --dir string
+  delete | 작업물 삭제 / Delete an artifact | <id> | --yes
+  $ nais artifact download 5
+wiki | 내 위키 관리 / Manage your wiki
+  list | 문서 목록 / List pages
+  view | 문서 보기 / View a page | <page> | --web
+  create | 문서 만들기 / Create a page | [<title>]
+  edit | 문서 고치기 / Edit a page | <page>
+  $ nais wiki view 실험노트
+
+[AI 도구 / AI TOOLS]
 agent | 에이전트 작업 관리 / Manage agent tasks
   create | 작업 맡기기 / Create an agent task | [<prompt>] | --type auto|code, --research id
   list | 작업 목록 / List agent tasks | | --type auto|code, --limit int
@@ -49,42 +78,14 @@ model | 언어 모델 보기와 선택 / View and select language models
   set-default | 기본 모델 정하기 / Set the default model | <model>
   $ nais model list
 
-[연구 명령 / RESEARCH COMMANDS]
-experiment | 실험 실행 관리 / Manage experiment runs
-  run | 실험 실행 / Run an experiment | <file> | --research id
-  list | 실험 목록 / List experiment runs | | --status string, --limit int
-  view | 실험 상세 보기 / View an experiment run | <id> | --log
-  watch | 끝날 때까지 지켜보기 / Watch a run until it completes | <id>
-  cancel | 실험 취소 / Cancel an experiment run | <id>
-  $ nais experiment run ./experiment.yaml
-  $ nais experiment view 31 --log
-paper | 논문 찾기와 작성 / Search and write papers
-  search | 논문 찾기 / Search papers | <query> | --limit int
-  view | 논문 보기 / View a paper | <id> | --summary, --web
-  create | 초안 만들기 / Create a draft | | --research id
-  export | 원고 내보내기 / Export a manuscript | <id> | --format docx|pdf|md
-  $ nais paper search "고온 초전도체"
-dataset | 데이터 관리 / Manage datasets
-  search | 데이터 찾기 / Search datasets | <query> | --limit int
-  list | 데이터 목록 / List datasets | | --scope mine|org|all
-  view | 데이터 상세 보기 / View a dataset | <id>
-  upload | 데이터 올리기 / Upload a dataset | <file>...
-  download | 데이터 내려받기 / Download a dataset | <id> | --dir string
-  $ nais dataset upload ./result.csv
-artifact | 작업물 관리 / Manage artifacts
-  list | 작업물 목록 / List artifacts | | --limit int
-  view | 작업물 보기 / View an artifact | <id> | --web
-  download | 작업물 내려받기 / Download an artifact | <id> | --dir string
-  delete | 작업물 삭제 / Delete an artifact | <id> | --yes
-  $ nais artifact download 5
-
-[추가 명령 / ADDITIONAL COMMANDS]
-wiki | 내 위키 관리 / Manage your wiki
-  list | 문서 목록 / List pages
-  view | 문서 보기 / View a page | <page> | --web
-  create | 문서 만들기 / Create a page | [<title>]
-  edit | 문서 고치기 / Edit a page | <page>
-  $ nais wiki view 실험노트
+[계정과 설정 / ACCOUNT AND SETTINGS]
+auth | 플랫폼 로그인 관리 / Authenticate with the platform
+  login | 브라우저나 토큰으로 로그인 / Log in with a browser or a token | | --web, --with-token
+  logout | 로그아웃 / Log out of an account
+  status | 로그인 상태 보기 / Display authentication state
+  $ nais auth login
+  $ nais auth login --with-token < token.txt
+  $ nais auth status
 key | API 키 관리 / Manage API keys
   create | 키 만들기 / Create a key | <name> | --expires date
   list | 키 목록 / List keys

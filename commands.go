@@ -152,7 +152,7 @@ func helpText(sections []section, n *noun, v *verb) string {
 			helpBlock(tr("더 알아보기", "LEARN MORE"), tr("`nais "+n.name+" <command> --help`로 명령별 도움말을 볼 수 있습니다.",
 				"Use `nais "+n.name+" <command> --help` for more information about a command."))
 	}
-	out := tr("터미널에서 과학AI 플랫폼을 관리합니다. (데모: 실제로 실행하지 않습니다)", "Manage the AI for Science platform from the command line. (demo: nothing is executed)") + "\n" +
+	out := tr("터미널에서 과학AI통합플랫폼을 관리합니다. (데모: 실제로 실행하지 않습니다)", "Manage the Science AI Platform from the command line. (demo: nothing is executed)") + "\n" +
 		helpBlock(usage, "nais <command> <subcommand> [flags]", pad("nais", 38)+tr("TUI 시작", "start the TUI"))
 	for _, s := range sections {
 		var items []string
@@ -161,7 +161,7 @@ func helpText(sections []section, n *noun, v *verb) string {
 		}
 		out += helpBlock(localized(s.title), items...)
 	}
-	return out + helpBlock(tr("화면 명령", "DISPLAY COMMANDS"),
+	return out + helpBlock(tr("둘러보기", "EXPLORE"),
 		helpItem("tree", "전체 명령을 트리로 보기 / Print every command as a tree"),
 		helpItem("logos", "로고 전체 보기 / Print every logo"),
 		helpItem("help", "도움말 보기 / Show help")) +

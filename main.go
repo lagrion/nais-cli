@@ -1,4 +1,5 @@
-// Command nais is a demo CLI and terminal UI. It never contacts a server.
+// Command nais is a demo CLI and terminal UI. It never contacts a
+// server itself; `auth login` only opens the login page in a browser.
 package main
 
 import (

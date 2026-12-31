@@ -1,7 +1,7 @@
 {
  "id": "2",
  "name": "눈금자 / Ruler",
- "concept": "블록 글자에서 AI를 밝히고, 연구 7단계를 같은 간격의 눈금 일곱 구간으로 놓았습니다. / Block letters with AI lit, over a ruler of seven equal research stages.",
+ "concept": "연구 7단계를 눈금 일곱 구간에 놓고, 블록 글자에서 AI를 밝혔습니다. / Seven research stages on a ruler, under block letters with AI lit.",
  "lines": [
   [
    {
@@ -451,8 +451,39 @@
   ],
   [
    {
-    "t": "NAIS CLI · ",
+    "t": "과학",
+    "c": "#DCE4F5",
+    "b": true
+   },
+   {
+    "t": "AI",
+    "c": "#75BDA0",
+    "b": true
+   },
+   {
+    "t": "통합플랫폼 ",
+    "c": "#DCE4F5",
+    "b": true
+   },
+   {
+    "t": "· NAIS CLI",
     "c": "#8A93A6"
+   }
+  ]
+ ],
+ "en": {
+  "9": [
+   {
+    "t": "National AI Institute for Science(NAIS)",
+    "c": "#DCE4F5",
+    "b": true
+   }
+  ],
+  "10": [
+   {
+    "t": "Science ",
+    "c": "#DCE4F5",
+    "b": true
    },
    {
     "t": "AI ",
@@ -460,18 +491,14 @@
     "b": true
    },
    {
-    "t": "Research",
+    "t": "Platform ",
     "c": "#DCE4F5",
     "b": true
+   },
+   {
+    "t": "· NAIS CLI",
+    "c": "#8A93A6"
    }
   ]
- ],
- "nameRow": 9,
- "nameEN": [
-  {
-   "t": "National AI Institute for Science(NAIS)",
-   "c": "#DCE4F5",
-   "b": true
-  }
- ]
+ }
 }

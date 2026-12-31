@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -114,7 +115,7 @@ func TestCLIForAgents(t *testing.T) {
 
 func TestHelpScreen(t *testing.T) {
 	m, _ := testModel(t)
-	if m = press(m, "?"); !strings.Contains(m.View(), "nais auth <command>") {
+	if m = press(m, "?"); !strings.Contains(m.View(), "nais research <command>") {
 		t.Error("? did not show help for the selection")
 	}
 	if m = press(m, "esc", "h"); !strings.Contains(m.View(), "nais <command> <subcommand>") {
@@ -148,6 +149,19 @@ func press(m tea.Model, keys ...string) tea.Model {
 	return m
 }
 
+// pick moves the cursor down to the menu row with the given path.
+func pick(t *testing.T, m tea.Model, path string) tea.Model {
+	t.Helper()
+	for range len(m.(model).rows) {
+		if got := m.(model); got.rows[got.cursor].path == path {
+			return m
+		}
+		m = press(m, "down")
+	}
+	t.Fatalf("no menu row %q", path)
+	return nil
+}
+
 func TestScreensFit(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {100, 40}, {160, 50}} {
 		m, logos := testModel(t)
@@ -165,8 +179,15 @@ func TestScreensFit(t *testing.T) {
 			m = press(m, "o")
 			check("home " + logos[m.(model).current].ID)
 		}
-		m = press(m, "enter", "down", "enter")
+		m = press(pick(t, m, "auth"), "enter", "down", "enter")
 		check("login")
+		m = press(m, "enter")
+		check("login code")
+		m = press(m, "enter")
+		check("login waiting")
+		m = press(m, "esc", "down", "enter", "enter")
+		check("login token")
+		m = press(m, "esc")
 		m = press(m, "esc", "?")
 		check("help")
 		m = press(m, "esc", "h")
@@ -179,15 +200,114 @@ func TestScreensFit(t *testing.T) {
 	}
 }
 
-func TestLoginKeepsNothing(t *testing.T) {
-	m, _ := testModel(t)
-	m = press(m, "enter", "down", "enter", "q@example.com", "enter", "secret", "enter")
-	got := m.(model)
-	if !got.loggedIn || got.screen != home || got.fields[0].Value() != "" || got.fields[1].Value() != "" {
-		t.Error("login did not finish cleanly")
+func TestLoginOpensPage(t *testing.T) {
+	oldOpen, oldIn, oldCopy, oldAsk := openBrowser, stdin, copyText, ask
+	t.Cleanup(func() { openBrowser, stdin, copyText, ask = oldOpen, oldIn, oldCopy, oldAsk })
+	sleep = func(time.Duration) {}
+	t.Cleanup(func() { sleep = time.Sleep })
+	copied, asked, choice := "", 0, 0
+	copyText = func(s string) error { copied = s; return nil }
+	ask = func(string, ...string) (int, error) { asked++; return choice, nil }
+	var opened []string
+	openBrowser = func(url string) error { opened = append(opened, url); return errors.New("no browser") }
+	sections, err := parseCommands(commandsSrc)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if m = press(m, "down", "enter"); m.(model).loggedIn {
+	run := func(tty bool, in string, args ...string) (string, error) {
+		var out strings.Builder
+		stdin = strings.NewReader(in)
+		g, err := parseGlobals(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = runCLI(sections, g, tty, &out, nil)
+		return out.String(), err
+	}
+	for _, args := range [][]string{{"auth", "login", "--json"}, {"auth", "login", "--with-token"}} {
+		if _, err := run(true, "\n", args...); err != nil || len(opened) > 0 {
+			t.Errorf("%v opened a browser: %v", args, err)
+		}
+	}
+	if _, err := run(false, "\n", "auth", "login"); err != nil || len(opened) > 0 {
+		t.Error("a browser opened without a terminal")
+	}
+	if _, err := run(true, "", "auth", "login"); err == nil || len(opened) > 0 {
+		t.Error("closed input was not treated as cancelling")
+	}
+	out, err := run(true, "\n", "auth", "login")
+	if err != nil || !slices.Equal(opened, []string{loginURL}) || !strings.Contains(out, openFailed()) || !strings.Contains(out, demoCode) || !strings.Contains(out, codeHint()) {
+		t.Errorf("login opened %v: %v\n%s", opened, err, out)
+	}
+	if copied != demoCode || asked == 0 {
+		t.Errorf("copied %q after %d questions", copied, asked)
+	}
+	opened, asked, choice = nil, 0, 1
+	if _, err := run(true, "", "auth", "login"); err != nil || len(opened) > 0 || asked != 2 {
+		t.Errorf("token login: %v, opened %v, %d questions", err, opened, asked)
+	}
+	asked = 0
+	if _, err := run(true, "\n", "auth", "login", "--web"); err != nil || len(opened) != 1 || asked != 0 {
+		t.Errorf("--web: %v, opened %v, %d questions", err, opened, asked)
+	}
+	if _, ok := openLoginPage().(browserFailed); !ok {
+		t.Error("the TUI does not report a browser that fails to open")
+	}
+}
+
+func TestPrompt(t *testing.T) {
+	english = false
+	var m tea.Model = prompt{question: "Q", options: []string{"a", "b"}}
+	if m = press(m, "ㅏ", "enter"); m.(prompt).choice != 1 || !m.(prompt).done || !strings.Contains(m.View(), "b") {
+		t.Error("the second option was not chosen")
+	}
+	if m = press(prompt{question: "Q", options: []string{"a"}}, "esc"); !m.(prompt).cancelled {
+		t.Error("esc did not cancel")
+	}
+	field := newLogin().token
+	field.Focus()
+	m = press(prompt{question: "Q", secret: field}, "enter")
+	if m.(prompt).done {
+		t.Error("an empty token was accepted")
+	}
+	if m = press(m, "secret"); strings.Contains(m.View(), "secret") {
+		t.Error("the token is visible")
+	}
+}
+
+func TestLogin(t *testing.T) {
+	m, _ := testModel(t)
+	m = press(pick(t, m, "auth"), "enter", "down", "enter", "enter")
+	if !strings.Contains(m.View(), demoCode) {
+		t.Fatal("no one-time code")
+	}
+	m = press(m, "enter")
+	stale := loginTick(m.(model).login.attempt)
+	m = press(m, "esc", "enter", "enter") // cancel and start again
+	if m, _ = m.Update(stale); m.(model).login.frame != 0 {
+		t.Error("a cancelled attempt moved the new one")
+	}
+	for range approvalFrames {
+		m, _ = m.Update(loginTick(m.(model).login.attempt))
+	}
+	if got := m.(model); got.method != "web" || got.screen != home {
+		t.Error("browser login did not finish")
+	}
+	if m = press(m, "down", "enter"); m.(model).method != "" {
 		t.Error("logout did not work")
+	}
+
+	m = press(m, "up", "enter", "down", "enter", "enter")
+	if m.(model).screen != login {
+		t.Error("an empty token was accepted")
+	}
+	m = press(m, "q", "secret")
+	if v := m.View(); strings.Contains(v, "secret") {
+		t.Error("the token is visible")
+	}
+	m = press(m, "enter")
+	if got := m.(model); got.method != "token" || got.screen != home || got.login.token.Value() != "" {
+		t.Error("token login did not finish cleanly")
 	}
 }
 
@@ -254,10 +374,11 @@ func TestShortcutsAndContrast(t *testing.T) {
 
 func TestLanguage(t *testing.T) {
 	m, _ := testModel(t)
-	if !strings.Contains(m.View(), "플랫폼 로그인 관리") {
+	if !strings.Contains(m.View(), "연구 관리") {
 		t.Error("Korean is not the default")
 	}
 	hangul := regexp.MustCompile(`\p{Hangul}`)
+	m = pick(t, m, "auth")
 	for _, keys := range [][]string{{"e"}, {"g"}, {"esc", "enter", "down", "enter"}, {"esc", "down", "down", "enter"}, {"?"}} {
 		m = press(m, keys...)
 		if v := m.View(); hangul.MatchString(v) {
@@ -327,21 +448,34 @@ func TestDumpScreens(t *testing.T) {
 	old := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(old) })
-	openSkill := []string{"down", "down", "down", "down", "enter", "down"}
 	for name, keys := range map[string][]string{
-		"home":  openSkill,
-		"help":  {"down", "down", "down", "down", "?"},
+		"home":  {"enter", "down"},
+		"help":  {"?"},
+		"login": {"enter", "down", "enter", "enter", "enter"},
 		"logos": {"g"},
-		"light": append([]string{"t", "t"}, openSkill...),
+		"light": {"t", "t", "enter", "down"},
 	} {
 		m, _ := testModel(t)
 		setTheme(themes[0])
 		size := tea.WindowSizeMsg{Width: 90, Height: 32}
+		if name == "login" {
+			size = tea.WindowSizeMsg{Width: 90, Height: 18}
+		}
 		if name == "logos" {
 			size = tea.WindowSizeMsg{Width: 150, Height: 36}
 		}
 		m, _ = m.Update(size)
+		if name == "help" {
+			m = pick(t, m, "skill")
+		}
+		if name == "login" {
+			m = pick(t, m, "auth")
+		}
 		m = press(m, keys...)
+		m, _ = m.Update(codeCopied{})
+		for range 3 {
+			m, _ = m.Update(loginTick(m.(model).login.attempt))
+		}
 		if err := os.WriteFile(filepath.Join(dir, name+".ansi"), []byte(m.View()), 0o644); err != nil {
 			t.Fatal(err)
 		}

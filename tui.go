@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -31,9 +30,8 @@ type model struct {
 	rows              []menuRow
 	cursor            int
 	view              viewport.Model
-	fields            [2]textinput.Model // login: e-mail, password
-	focus             int
-	loggedIn          bool // in memory only; nothing is stored or sent
+	login             loginState
+	method            string // how the demo user logged in, "" when logged out; in memory only
 	width, height     int
 	helpAll           bool // full help instead of the selected command
 	notice            string
@@ -41,15 +39,9 @@ type model struct {
 
 func newModel(logos []logo, sections []section) model {
 	m := model{logos: logos, sections: sections, current: savedLogo(logos), theme: savedTheme(),
-		expanded: map[string]bool{}, view: viewport.New(80, 20), width: 80, height: 24}
+		expanded: map[string]bool{}, view: viewport.New(80, 20), login: newLogin(), width: 80, height: 24}
 	m.rows = buildMenu(sections, m.expanded)
 	m.cursor = 1 // row 0 is a heading
-	for i := range m.fields {
-		m.fields[i] = textinput.New()
-		m.fields[i].Prompt = ""
-		m.fields[i].Width = 32
-	}
-	m.fields[1].EchoMode = textinput.EchoPassword
 	return m
 }
 
@@ -93,7 +85,7 @@ func (m *model) refreshGallery() {
 	}
 }
 
-// handleKey applies one shortcut on any screen but login.
+// handleKey applies one shortcut anywhere but in the token field.
 func (m model) handleKey(key string) (tea.Model, tea.Cmd) {
 	m.notice = ""
 	switch key {
@@ -127,6 +119,8 @@ func (m model) handleKey(key string) (tea.Model, tea.Cmd) {
 			return m.updateHome(key)
 		case gallery:
 			m.updateGallery(key)
+		case login:
+			return m.updateLogin(key)
 		case command:
 			if key == "esc" || key == "left" || key == "enter" {
 				m.screen = home
@@ -144,8 +138,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
-		if m.screen == login {
-			return m.updateLogin(msg)
+		if m.screen == login && m.login.step == enterToken {
+			return m.updateToken(msg)
 		}
 		for _, key := range shortcutKeys(msg) {
 			next, cmd := m.handleKey(key)
@@ -153,10 +147,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, cmd
 			}
 		}
+	case codeCopied:
+		m.login.copied = true
+		return m, nil
+	case browserFailed:
+		m.login.warning = openFailed()
+		return m, nil
+	case loginTick:
+		return m.updateLoginTick(msg)
 	default:
 		if m.screen == login {
 			var cmd tea.Cmd
-			m.fields[m.focus], cmd = m.fields[m.focus].Update(msg)
+			m.login.token, cmd = m.login.token.Update(msg)
 			return m, cmd
 		}
 	}
@@ -218,47 +220,15 @@ func (m model) updateHome(key string) (tea.Model, tea.Cmd) {
 		case row.children > 0:
 			m.toggle(!m.expanded[row.path])
 		case row.path == "auth login":
-			m.screen, m.focus = login, 0
-			m.fields[0].Reset()
-			m.fields[1].Reset()
-			m.fields[1].Blur()
-			return m, m.fields[0].Focus()
+			m.openLogin()
 		case row.path == "auth logout":
-			m.loggedIn = false
+			m.method = ""
 			m.notice = tr("로그아웃되었습니다. (데모)", "Logged out. (demo)")
 		default:
 			m.screen = command
 		}
 	}
 	return m, nil
-}
-
-func (m model) updateLogin(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	var cmd tea.Cmd
-	switch msg.String() {
-	case "esc":
-		m.screen = home
-	case "tab", "shift+tab", "up", "down":
-		m.fields[m.focus].Blur()
-		m.focus = 1 - m.focus
-		cmd = m.fields[m.focus].Focus()
-	case "enter":
-		if m.focus == 0 {
-			m.fields[0].Blur()
-			m.focus = 1
-			return m, m.fields[1].Focus()
-		}
-		m.screen, m.loggedIn = home, true
-		m.notice = tr("로그인되었습니다. (데모)", "Logged in. (demo)")
-	default:
-		m.fields[m.focus], cmd = m.fields[m.focus].Update(msg)
-		return m, cmd
-	}
-	if m.screen == home { // never keep what was typed
-		m.fields[0].Reset()
-		m.fields[1].Reset()
-	}
-	return m, cmd
 }
 
 func (m *model) updateGallery(key string) {
@@ -309,7 +279,7 @@ func (m model) header(path string) string {
 	}
 	crumb += brightStyle.Render(parts[len(parts)-1])
 	state := tr("로그아웃", "logged out")
-	if m.loggedIn {
+	if m.method != "" {
 		state = tr("로그인됨", "logged in")
 	}
 	chip := accentStyle.Render("demo") + mutedStyle.Render(" · "+state+" ")
@@ -378,22 +348,14 @@ func (m model) content() string {
 			keyHints("↑↓", tr("스크롤", "scroll"), "Esc", tr("뒤로", "back"), "q", tr("종료", "quit"))
 	case command:
 		r := m.rows[m.cursor]
-		return m.header(r.path) + "\n\n  " + brightStyle.Render(r.label) + "\n\n  " + accentStyle.Render("$ nais "+r.path) +
+		extra := ""
+		if r.path == "auth status" {
+			extra = "\n\n  " + mutedStyle.Render(tr("로그인 방식: ", "Logged in with: ")) + brightStyle.Render(methodName(m.method))
+		}
+		return m.header(r.path) + "\n\n  " + brightStyle.Render(r.label) + "\n\n  " + accentStyle.Render("$ nais "+r.path) + extra +
 			"\n\n  " + mutedStyle.Render(demoNotice()) + "\n\n" + keyHints("Esc", tr("뒤로", "back"), "?", tr("도움말", "help"), "t", tr("테마", "theme"), "e", "KO/EN", "q·Ctrl+C", tr("종료", "quit"))
 	case login:
-		s := m.header("auth login") + "\n\n  " + brightStyle.Render(tr("로그인", "Log in")) + "\n"
-		for i, label := range []string{tr("이메일", "Email"), tr("비밀번호", "Password")} {
-			border := active.border
-			if i == m.focus {
-				border = active.accent
-			}
-			f := m.fields[i]
-			f.TextStyle, f.Cursor.TextStyle = brightStyle, mutedStyle
-			s += "\n  " + mutedStyle.Render(label) + "\n" + lipgloss.NewStyle().MarginLeft(2).Border(lipgloss.RoundedBorder()).
-				BorderForeground(lipgloss.Color(border)).Padding(0, 1).Width(38).Render(f.View())
-		}
-		return s + "\n\n  " + mutedStyle.Render(tr("데모입니다. 입력한 값은 저장하거나 전송하지 않습니다.", "This is a demo. What you type is never stored or sent.")) + "\n  " +
-			mutedStyle.Render(tr("실제 비밀번호를 입력하지 마십시오.", "Do not enter a real password.")) + "\n\n" + keyHints("Tab", tr("다음 칸", "next field"), "Enter", tr("로그인", "log in"), "Esc", tr("취소", "cancel"), "Ctrl+C", tr("종료", "quit"))
+		return m.loginView()
 	}
 	return m.homeContent()
 }
