@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 //go:embed AGENTS.md
@@ -39,6 +41,10 @@ func parseGlobals(args []string) (globals, error) {
 	var g globals
 	for i := 0; i < len(args); i++ {
 		name, value, inline := strings.Cut(args[i], "=")
+		if args[i] == "--" { // everything after it is an argument
+			g.rest = append(g.rest, args[i:]...)
+			break
+		}
 		switch name {
 		case "--json":
 			g.json = true
@@ -82,6 +88,10 @@ func parseVerb(n *noun, v *verb, in []string) (invocation, error) {
 		names = append(names, name)
 	}
 	for i := 0; i < len(in); i++ {
+		if in[i] == "--" {
+			out.args = append(out.args, in[i+1:]...)
+			break
+		}
 		if !strings.HasPrefix(in[i], "-") || in[i] == "-" {
 			out.args = append(out.args, in[i])
 			continue
@@ -109,6 +119,9 @@ func parseVerb(n *noun, v *verb, in []string) (invocation, error) {
 		if choices := strings.Split(kind, "|"); len(choices) > 1 && !slices.Contains(choices, value) {
 			return fail("invalid_value", fmt.Sprintf(tr("%s 값 %q을(를) 쓸 수 없습니다.", "%s does not accept %q."), name, value), choices...)
 		}
+		if want := badValue(kind, value); want != "" {
+			return fail("invalid_value", fmt.Sprintf(tr("%s 값 %q이(가) 올바르지 않습니다. %s", "%s got %q. %s"), name, value, want))
+		}
 		out.flags[key] = value
 	}
 	required, limit := 0, 0
@@ -124,13 +137,40 @@ func parseVerb(n *noun, v *verb, in []string) (invocation, error) {
 	if strings.Contains(v.args, "/") { // <owner>/<skill> is one argument
 		required, limit = 1, 1
 	}
-	if len(out.args) < required {
+	if len(out.args) < required || slices.ContainsFunc(out.args[:required], func(a string) bool { return strings.TrimSpace(a) == "" }) {
 		return fail("missing_argument", tr("인수가 필요합니다: ", "missing argument: ")+v.args)
 	}
 	if len(out.args) > limit {
 		return fail("too_many_arguments", fmt.Sprintf(tr("인수가 너무 많습니다: %s", "too many arguments: %s"), strings.Join(out.args[limit:], " ")))
 	}
+	if strings.Contains(v.args, "/") {
+		if owner, name, ok := strings.Cut(out.args[0], "/"); !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+			return fail("invalid_value", fmt.Sprintf(tr("%q은(는) %s 형식이어야 합니다.", "%q must look like %s."), out.args[0], v.args))
+		}
+	}
+	if out.flags["web"] != nil && out.flags["with-token"] != nil {
+		return fail("invalid_value", tr("--web과 --with-token은 함께 쓸 수 없습니다.", "--web and --with-token cannot be used together."))
+	}
 	return out, nil
+}
+
+// badValue says what a flag of this kind expects when value does not fit.
+func badValue(kind, value string) string {
+	switch kind {
+	case "int":
+		if n, err := strconv.Atoi(value); err != nil || n < 1 {
+			return tr("1 이상의 정수를 넣어 주십시오.", "Use a whole number of 1 or more.")
+		}
+	case "date":
+		if _, err := time.Parse(time.DateOnly, value); err != nil {
+			return tr("YYYY-MM-DD 형식으로 넣어 주십시오.", "Use YYYY-MM-DD.")
+		}
+	default:
+		if strings.TrimSpace(value) == "" {
+			return tr("빈 값은 쓸 수 없습니다.", "It cannot be empty.")
+		}
+	}
+	return ""
 }
 
 // closest returns the candidates within a small edit distance of word.
@@ -226,6 +266,9 @@ func runCLI(sections []section, g globals, tty bool, w io.Writer, showLogos func
 	if len(words) > 0 && words[0] == "help" {
 		g.help, words = true, words[1:]
 		if len(words) > 0 && words[0] == "agents" {
+			if g.json {
+				return writeJSON(w, map[string]any{"ok": true, "demo": true, "topic": "agents", "content": agentsGuide})
+			}
 			fmt.Fprint(w, agentsGuide)
 			return nil
 		}
@@ -247,6 +290,13 @@ func runCLI(sections []section, g globals, tty bool, w io.Writer, showLogos func
 	if len(words) == 0 {
 		return show(nil, nil)
 	}
+	if (words[0] == "tree" || words[0] == "logos") && len(words) > 1 {
+		help := "nais --help"
+		if strings.HasPrefix(words[1], "-") {
+			return &cliError{"unknown_flag", fmt.Sprintf(tr("알 수 없는 옵션 %s", "unknown flag %s"), words[1]), nil, help}
+		}
+		return &cliError{"too_many_arguments", fmt.Sprintf(tr("인수가 너무 많습니다: %s", "too many arguments: %s"), strings.Join(words[1:], " ")), nil, help}
+	}
 	switch words[0] {
 	case "tree":
 		if g.json || g.help {
@@ -255,6 +305,16 @@ func runCLI(sections []section, g globals, tty bool, w io.Writer, showLogos func
 		fmt.Fprintln(w, treeText(sections))
 		return nil
 	case "logos":
+		if g.help {
+			return show(nil, nil)
+		}
+		if g.json {
+			list := []map[string]string{}
+			for _, l := range logos {
+				list = append(list, map[string]string{"id": l.ID, "name": localized(l.Name)})
+			}
+			return writeJSON(w, map[string]any{"ok": true, "demo": true, "logos": list})
+		}
 		fmt.Fprintln(w, showLogos())
 		return nil
 	}

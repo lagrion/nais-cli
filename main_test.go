@@ -79,7 +79,12 @@ func TestCLIResults(t *testing.T) {
 		"nope": "unknown_command", "skill nope": "unknown_command", "--nope": "unknown_flag", "skill list --nope": "unknown_flag",
 		"skill list --scope us": "invalid_value", "skill list --scope": "invalid_value", "--lang fr": "invalid_value",
 		"agent view": "missing_argument", "config set language": "missing_argument", "agent view 1 2": "too_many_arguments",
-		"chat delete 3": "confirmation_required",
+		"chat delete 3":        "confirmation_required",
+		"agent list --limit 5": "", "agent list --limit abc": "invalid_value", "agent list --limit 0": "invalid_value",
+		"key create k --expires 2027-01-31": "", "key create k --expires soon": "invalid_value", "agent list --limit=": "invalid_value",
+		"auth login --web --with-token": "invalid_value", "skill preview report": "invalid_value", "skill preview a/b/c": "invalid_value",
+		"tree extra": "too_many_arguments", "logos --bogus": "unknown_flag", "tree --help": "",
+		"dataset upload -- -x.csv --json": "", "dataset upload --": "missing_argument",
 	} {
 		got := ""
 		if _, err := cli(t, strings.Fields(args)...); err != nil {
@@ -93,7 +98,7 @@ func TestCLIResults(t *testing.T) {
 
 func TestCLIForAgents(t *testing.T) {
 	testModel(t)
-	for _, args := range [][]string{{"tree", "--json"}, {"--json", "skill", "--help"}, {"skill", "list", "--json"}, {"--version", "--json"}} {
+	for _, args := range [][]string{{"tree", "--json"}, {"--json", "skill", "--help"}, {"skill", "list", "--json"}, {"--version", "--json"}, {"help", "agents", "--json"}, {"logos", "--json"}} {
 		out, err := cli(t, args...)
 		var v map[string]any
 		if err != nil || json.Unmarshal([]byte(out), &v) != nil || v["ok"] != true || v["demo"] != true {
@@ -102,6 +107,12 @@ func TestCLIForAgents(t *testing.T) {
 	}
 	if out, _ := cli(t, "agent", "create", "a b", "--type=code", "--json"); !strings.Contains(out, `"executed":false`) || !strings.Contains(out, `"args":["a b"]`) || !strings.Contains(out, `"type":"code"`) {
 		t.Errorf("call was not echoed: %s", out)
+	}
+	if out, _ := cli(t, "dataset", "upload", "--json", "--", "-x.csv", "--lang"); !strings.Contains(out, `"args":["-x.csv","--lang"]`) {
+		t.Errorf("arguments after -- were changed: %s", out)
+	}
+	if _, err := cli(t, "agent", "view", " "); err == nil || err.Code != "missing_argument" {
+		t.Error("a blank ID was accepted")
 	}
 	for word, want := range map[string]string{"lst": "list", "add": "install"} {
 		if _, err := cli(t, "skill", word); err == nil || !slices.Contains(err.Suggestions, want) {

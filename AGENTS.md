@@ -1,6 +1,6 @@
 # Using nais from an AI agent
 
-`nais` is a demo. Commands are parsed and checked, but nothing is executed: no network, no login, no changes. The one exception is `auth login` in a terminal: it asks how to log in, copies a sample code to the clipboard and opens the public login page. With `--json` or without a terminal it does none of that. Every JSON result says `"executed": false`. Never report a demo result as real work.
+`nais` is a demo. Commands are parsed and checked, but nothing is executed: no network, no login, no changes. The one exception is `auth login` in a terminal: it asks how to log in, copies a sample code to the clipboard and opens the public login page. With `--json` or without a terminal it does none of that. Every command result says `"executed": false`. Never report a demo result as real work.
 
 ## Rules
 
@@ -10,6 +10,7 @@
 - `delete` needs `--yes` when there is no terminal or with `--json`. Ask the user before you add it.
 - `auth login --web` needs a person at a browser. Without one, use `auth login --with-token` and pass the token on stdin, never as an argument.
 - With `--json` or without a terminal, nothing prompts for input. A missing argument is an error, not a question.
+- Put `--` before arguments that start with `-`: `nais dataset upload --json -- -data.csv`.
 
 ## Shape
 
@@ -32,7 +33,7 @@ Use `list` to find an ID, `view <id>` for details, and `watch <id>` to wait for 
 | 0 | The command was accepted |
 | 1 | Error; read `error.code` |
 
-Error codes: `unknown_command`, `unknown_flag`, `invalid_value`, `missing_argument`, `too_many_arguments`, `confirmation_required`.
+Error codes: `unknown_command`, `unknown_flag`, `invalid_value`, `missing_argument`, `too_many_arguments`, `confirmation_required`. `cancelled` appears only when a person cancels `auth login` in a terminal.
 
 ## Changing this repository
 

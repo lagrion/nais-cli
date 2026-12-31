@@ -6,6 +6,7 @@ import (
 	"os"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/term"
 )
 
@@ -31,6 +32,13 @@ func start(g globals, bare bool) error {
 		setTheme(themes[savedTheme()])
 		_, err := tea.NewProgram(newModel(logos, sections), tea.WithAltScreen()).Run()
 		return err
+	}
+	if tty && !lipgloss.HasDarkBackground() { // the default colors are for dark screens
+		for _, t := range themes {
+			if t.id == "light" {
+				setTheme(t)
+			}
+		}
 	}
 	return runCLI(sections, g, tty, os.Stdout, func() string {
 		w, _, err := term.GetSize(os.Stdout.Fd())
